@@ -1399,3 +1399,49 @@ def _orthogonal_departs(source, target, stub=14):
                 (tx - tdx * stub, ty), (tx, ty)]
     return [(sx, sy), (sx, sy + sdy * stub),
             (tx, ty - tdy * stub), (tx, ty)]
+
+def _slide_off_ports(anchor, node, side, gap=10, port_w=5, port_h=7,
+                     margin=6):
+    """Slide a wall anchor along its wall so it never lands on a port
+    glyph (the gallery review: edges must not route THROUGH ports on
+    the way to the box; a port is the docking spot of its own edge,
+    not a shared attachment).
+
+    Returns (anchor, ok): ``ok`` is False when even the clamped slide
+    could not free the anchor from the port — the caller should then
+    RELOCATE the port (the review: 'the port could be moved to a
+    different place on the box') because the wall is too short to
+    carry both the port and a clear docking spot."""
+    ports = [p for p in (getattr(node, 'ports', None) or [])
+             if p.side == side]
+    if not ports:
+        return anchor, True
+    horiz = side in ('left', 'right')          # horizontal wall: slide in y
+    axis = 1 if horiz else 0
+    blocked = False
+    for m, use_gap in ((margin, gap), (2, 3)):
+        if horiz:
+            lo, hi = node.y + m, node.y + node.h - m
+        else:
+            lo, hi = node.x + m, node.x + node.w - m
+        cand = list(anchor)
+        ok = True
+        for p in ports:
+            v = p.cy if horiz else p.cx
+            half = port_h if horiz else port_w
+            c = cand[axis]
+            if abs(c - v) < half + use_gap:
+                opts = [q for q in (v - (half + use_gap),
+                                    v + (half + use_gap))
+                        if lo <= q <= hi]
+                if opts:
+                    cand[axis] = min(opts, key=lambda q: abs(q - c))
+                else:
+                    ok = False
+                    cand[axis] = min(max(c, lo), hi)
+        if ok:
+            return tuple(cand), True
+        blocked = all(abs(cand[axis] - (pp.cy if horiz else pp.cx))
+                      < (port_h if horiz else port_w) + 2 for pp in ports)
+    return anchor, not blocked
+    return tuple(cand)

@@ -7,9 +7,9 @@ The pipeline:
 2. ``elk_layout(graph)`` — spawns ``node -e``, pipes JSON via stdin
 3. ``apply_elk_result(diagram, result)`` — maps positions/waypoints back
 
-Layout options configured (see layout_with_elk for defaults):
+Layout options configured (see to_elk_json for defaults):
 - elk.algorithm: layered, elk.direction: DOWN
-- elk.edgeRouting: ORTHOGONAL
+- elk.edgeRouting: ORTHOGONAL, nodePlacement: BRANDES
 - Port constraints: FIXED_SIDE, alignment: CENTER
 
 Requires
@@ -371,7 +371,7 @@ def to_elk_json(diagram, options=None):
         'elk.spacing.nodeNode': '20',
         'elk.spacing.edgeNode': '15',
         'elk.spacing.portPort': '15',
-        'elk.layered.nodePlacement.strategy': 'SIMPLE',
+        'elk.layered.nodePlacement.strategy': 'BRANDES',
         'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
         'elk.portConstraints': 'FIXED_POS',
         'elk.portAlignment.default': 'CENTER',
