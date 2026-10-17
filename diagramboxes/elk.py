@@ -255,7 +255,27 @@ def to_elk_json(diagram, options=None):
                 for role, e in refs:
                     port_index[(eid, e, role)] = pid
 
-        # 2) Auto ports for edges that did not specify an explicit port.
+        # 2) User Ports that NO edge references still become ELK ports —
+        # the engine must know every docking site so foreign edges route
+        # around the glyphs (the gallery review: ELKjs was unaware of
+        # ports that no edge bound to).
+        referenced = {id(p) for (port_eid, p, refs)
+                      in explicit_ports.values() if port_eid == eid}
+        for ui, p in enumerate(getattr(n, 'ports', []) or []):
+            if id(p) in referenced:
+                continue
+            elk_side = _SIDE_TO_ELK.get(p.side, 'WEST')
+            px, py = _user_port_pos(p.side, p.offset, node_w, node_h)
+            node_ports.append({
+                'id': f'{eid}_u{ui}',
+                'width': 8, 'height': 8,
+                'x': px, 'y': py,
+                'properties': {'port.side': elk_side,
+                               'port.index': str(ui),
+                               'portConstraints': 'FIXED_POS'},
+            })
+
+        # 3) Auto ports for edges that did not specify an explicit port.
         # Avoid sides already used by explicit ports on this node.
         claimed = set(explicit_by_side.keys())
         out_needed = by_eid_out_auto.get(eid, [])
