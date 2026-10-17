@@ -3173,16 +3173,26 @@ class Diagram:
         # their walls instead of drawing identical overlapping routes —
         # the book shows two separate parallel lines.
         self._sibling_rank = {}
-        rank = {}
+        rank_pair, rank_src = {}, {}
         for e in self.edges:
             if self._is_visual_containment(e) or \
                     getattr(e, '_nested_internal', False) or \
                     getattr(e, '_manual_route', False):
                 continue
-            key = (id(e.source), id(e.target))
-            k = rank.get(key, 0)
-            self._sibling_rank[id(e)] = k
-            rank[key] = k + 1
+            s, t = e.source, e.target
+            key = (id(s), id(t))
+            pk = rank_pair.get(key, 0)
+            sk = 0
+            # same-source same-direction ladder siblings (cdhs composing
+            # mod, tx AND fc twice) must also fan apart: all of them
+            # exit one wall (usually bottom-center) with identical legs
+            if not (abs(s.cy - t.cy) < max(s.h, t.h)
+                    and abs(s.cx - t.cx) > 40):
+                down = 'down' if s.cy < t.cy else 'up'
+                sk = rank_src.get((id(s), down), 0)
+                rank_src[(id(s), down)] = sk + 1
+            self._sibling_rank[id(e)] = (pk, sk)
+            rank_pair[key] = pk + 1
         for e in self.edges:
             if getattr(e, '_manual_route', False):
                 continue    # script-curated waypoints survive re-renders
@@ -3275,8 +3285,13 @@ class Diagram:
             # same contract the same-row anchors carry
             (sx, sy) = _slide_off_ports((sx, sy), s, s_side)[0]
             (tx, ty) = _slide_off_ports((tx, ty), t, t_side)[0]
-            k = self._sibling_rank.get(id(e), 0)
+            pk, sk = self._sibling_rank.get(id(e), (0, 0))
+            k = max(pk, sk)
             if k:
+                # repeated whole-part compositions AND same-source
+                # ladder siblings fan out; the ARRIVAL staggers only
+                # within one repeated pair (per-target cx anchors are
+                # already distinct across different targets)
                 # fan repeated whole-part compositions: stagger BOTH
                 # wall anchors along the wall, AWAY from the wall's
                 # centre (a port there must not be re-crossed), so each
@@ -3295,7 +3310,8 @@ class Diagram:
                     lo, hi = node.x + 6, node.x + node.w - 6
                     return (min(max(v, lo), hi), anchor[1])
                 sx, sy = _fan((sx, sy), s, s_side, 7 * k)
-                tx, ty = _fan((tx, ty), t, t_side, 14 * k)
+                if pk:
+                    tx, ty = _fan((tx, ty), t, t_side, 14 * pk)
             if abs(sx - tx) <= 12:
                 e.route((sx, sy), (tx, ty))   # aligned: direct
                 return
@@ -3305,7 +3321,7 @@ class Diagram:
             # wall line reads as attachment along the outline (gallery
             # review: 'leaving the box along the wall').
             ylo, yhi = (sy, ty) if sy < ty else (ty, sy)
-            base = (sy + ty) // 2 - 7 * self._sibling_rank.get(id(e), 0)
+            base = (sy + ty) // 2 - 7 * max(pk, sk)
             channel, picked = None, False
             for off in range(0, int((yhi - ylo) // 3) + 2):
                 for my in ([base] if off == 0 else
