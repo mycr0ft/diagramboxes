@@ -10,10 +10,11 @@ from diagramboxes import Diagram
 class TestSiblingFan(unittest.TestCase):
     def _built(self):
         d = Diagram()
-        whole = d.add_node('Whole', ['block'], at=(200, 60))
-        p1 = d.add_node('Part1', ['block'], at=(100, 300))
-        p2 = d.add_node('Part2', ['block'], at=(200, 300))
-        p3 = d.add_node('Part3', ['block'], at=(300, 300))
+        whole = d.add_node('Communications and Data Handling', ['block'],
+                           at=(200, 60))
+        p1 = d.add_node('Modulator', ['block'], at=(100, 300))
+        p2 = d.add_node('Transmitter', ['block'], at=(300, 300))
+        p3 = d.add_node('Reserve', ['block'], at=(500, 300))
         d.compose(whole, p1)
         d.compose(whole, p2)
         d.compose(whole, p3)
