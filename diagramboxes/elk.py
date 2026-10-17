@@ -36,7 +36,11 @@ let data = '';
 process.stdin.on('data', d => data += d);
 process.stdin.on('end', () => {
   elk.layout(JSON.parse(data))
-    .then(r => { process.stdout.write(JSON.stringify(r)); process.exit(0); })
+    .then(r => {
+      // wait for stdout to drain before exiting — process.exit() would
+      // truncate responses larger than the pipe buffer
+      process.stdout.write(JSON.stringify(r), () => process.exit(0));
+    })
     .catch(e => { process.stderr.write(e.message); process.exit(1); });
 });
 """
@@ -136,7 +140,7 @@ def _distribute_sides(count, primary, avoid=None):
     return result
 
 
-def to_elk_json(diagram):
+def to_elk_json(diagram, options=None):
     """Convert a drawille Diagram to ELK JSON.
 
     Maps every addressable element — regular nodes, comments, and views —
@@ -158,6 +162,21 @@ def to_elk_json(diagram):
 
     # Every element that can be an edge endpoint or needs positioning.
     elements = list(diagram.nodes) + list(diagram.comments) + list(diagram.views)
+
+    # Edge endpoints may also address shapes outside those three
+    # collections — par-value docking squares and pseudostates.  Any
+    # endpoint not yet an element is synthesized as a child so ELK can
+    # route to it (previously these made JsonImportException:
+    # 'Referenced shape does not exist').
+    seen = {_elk_id(o) for o in elements}
+    for e in diagram.edges:
+        for obj in (e.source, e.target):
+            if obj is None:
+                continue
+            eid = _elk_id(obj)
+            if eid not in seen and hasattr(obj, 'w'):
+                elements.append(obj)
+                seen.add(eid)
 
     # Group edges per node/role.  Edges with an explicit user Port
     # (``source_port``/``target_port``) are routed through that port and
@@ -339,6 +358,9 @@ def to_elk_json(diagram):
         'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
     }
 
+    if options:
+        layout_options = dict(layout_options, **options)
+
     graph = {
         'id': 'root',
         'layoutOptions': layout_options,
@@ -498,9 +520,13 @@ def apply_elk_result(diagram, result, id_map=None):
                     e.waypoints[-2] = (int(px + shift), py)
 
 
-def layout_with_elk(diagram, node_modules=None):
-    """Full pipeline: convert Diagram → ELK JSON → run elkjs → apply results."""
-    graph, id_map = to_elk_json(diagram)
+def layout_with_elk(diagram, node_modules=None, options=None):
+    """Full pipeline: convert Diagram → ELK JSON → run elkjs → apply results.
+
+    ``options`` merges over the built-in defaults (see ``to_elk_json``),
+    e.g. ``{'elk.layered.nodePlacement.strategy': 'BRANDES'}`` — the
+    gallery comparison of ELK configurations."""
+    graph, id_map = to_elk_json(diagram, options=options)
     result = elk_layout(graph, node_modules=node_modules)
     apply_elk_result(diagram, result, id_map=id_map)
     return diagram

@@ -40,6 +40,7 @@ from diagramboxes.primitives import draw_polyline, draw_relation, draw_class_box
     draw_par_param, draw_usecase_node, draw_actor_stick, \
     draw_send_signal_node, draw_accept_event_node, draw_wait_time_node, \
     draw_rake, draw_region_box, draw_cube_facets, _orthogonal_departs, \
+    _slide_off_ports, \
     draw_line, draw_arrowhead, edge_end_label_positions
 from diagramboxes.svg_canvas import SvgCanvas, svg_draw_edge, svg_draw_node, svg_draw_port, svg_port_label, svg_draw_comment, svg_draw_view, \
     svg_draw_start_node, svg_draw_done_node, svg_draw_terminate_node, \
@@ -2319,6 +2320,29 @@ class Diagram:
         state.ports.append(p)
         return p
 
+    def _relocate_port(self, node, side):
+        """Move an off-port so a different connection can dock cleanly:
+        the wall cannot serve both this port and a clear anchor, so the
+        port's offset shifts further along (or to the opposite wall's
+        neighbour) — the gallery review's 'move the port' rule. The
+        port's own edge re-anchors from its new site at the next
+        _update_port_positions pass."""
+        ports = [p for p in (node.ports or []) if p.side == side]
+        if not ports:
+            return
+        horiz = side in ('left', 'right')
+        total = node.h if horiz else node.w
+        # cycle the port's offset: 0.5 -> 0.78 -> 0.22 -> 0.9 ...
+        offsets = (0.5, 0.78, 0.22, 0.9, 0.1)
+        for p in ports:
+            cur = getattr(p, 'offset', None) or 0.5
+            try:
+                p.offset = offsets[(offsets.index(cur) + 1) % len(offsets)]
+            except ValueError:
+                p.offset = 0.78
+            p.offset = float(p.offset)
+        self._update_port_positions()
+
     def _update_port_positions(self):
         for act in self.activities:
             # activity pins (§6.6.1): straddle the shape's boundary
@@ -3180,6 +3204,21 @@ class Diagram:
                 sx, sy, tx, ty = s.x + s.w, s.cy, t.x, t.cy
             else:
                 sx, sy, tx, ty = s.x, s.cy, t.x + t.w, t.cy
+            # the anchor never lands on a port glyph on the wall it
+            # attaches to (the review: do not route THROUGH a port; the
+            # port belongs to its own edge)
+            if s.x < t.x:
+                s_side, t_side = 'right', 'left'
+            else:
+                s_side, t_side = 'left', 'right'
+            (sx, sy), s_ok = _slide_off_ports((sx, sy), s, s_side)
+            (tx, ty), t_ok = _slide_off_ports((tx, ty), t, t_side)
+            if not s_ok:
+                self._relocate_port(s, s_side)
+                (sx, sy), _ = _slide_off_ports((sx, sy), s, s_side)
+            if not t_ok:
+                self._relocate_port(t, t_side)
+                (tx, ty), _ = _slide_off_ports((tx, ty), t, t_side)
             if sy == ty:
                 e.route((sx, sy), (tx, ty))
                 return
@@ -3239,11 +3278,6 @@ class Diagram:
                 channel = base
             e.route((sx, sy), (sx, channel), (tx, channel), (tx, ty))
 
-    def _route_pinned_straight(self, e):
-        """Pinned diagonal pair: depart orthogonally from a side of the
-        source (a border anchor + a stub), run the diagonal, arrive
-        orthogonally at the target — never slide out of a corner."""
-        e.route(*_orthogonal_departs(e.source, e.target))
 
     def _route_orthogonal(self, e, layer_of, layers, gap_used=None):
         if e.source_port and e.target_port:
@@ -3434,7 +3468,8 @@ class Diagram:
 
     # ── layout entry point ──
 
-    def layout(self, routing='orthogonal', layer_gap=50, node_gap=12, margin=8):
+    def layout(self, routing='orthogonal', layer_gap=50, node_gap=12,
+              margin=8, elk_options=None):
         """Compute node positions and edge waypoints.
 
         After calling ``layout()``, nodes have ``.x``, ``.y``, ``.w``,
@@ -3483,7 +3518,7 @@ class Diagram:
             internal = [e for e in self.edges
                         if getattr(e, '_nested_internal', False)]
             self.edges = [e for e in self.edges if e not in internal]
-            layout_with_elk(self)
+            layout_with_elk(self, options=elk_options)
             self.edges.extend(internal)
             self._place_nested_tree()
             self._refresh_internal_edges()
@@ -3835,10 +3870,12 @@ class Diagram:
                         e.waypoints = [dock, (sx2, dock[1]),
                                        (sx2, fy), (face[0], fy), face]
 
-    def render(self, c=None, routing='orthogonal', layer_gap=50, node_gap=12, margin=8):
+    def render(self, c=None, routing='orthogonal', layer_gap=50, node_gap=12,
+               margin=8, elk_options=None):
         if c is None:
             c = Canvas()
-        self.layout(routing=routing, layer_gap=layer_gap, node_gap=node_gap, margin=margin)
+        self.layout(routing=routing, layer_gap=layer_gap,
+                    node_gap=node_gap, margin=margin, elk_options=elk_options)
         self._update_port_positions()
         self._place_frame_ports()
         self._place_par_params()
@@ -4093,8 +4130,10 @@ class Diagram:
             draw_par_param(c, p)
         return c.frame()
 
-    def render_svg(self, routing='orthogonal', layer_gap=50, node_gap=12, margin=8, scale=1.5):
-        self.layout(routing=routing, layer_gap=layer_gap, node_gap=node_gap, margin=margin)
+    def render_svg(self, routing='orthogonal', layer_gap=50, node_gap=12,
+                   margin=8, scale=1.5, elk_options=None):
+        self.layout(routing=routing, layer_gap=layer_gap,
+                    node_gap=node_gap, margin=margin, elk_options=elk_options)
         self._update_port_positions()
         self._place_frame_ports()
         self._place_par_params()
