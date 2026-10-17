@@ -74,5 +74,32 @@ class TestRouteAvoidsPorts(unittest.TestCase):
                   '> /dev/null 2>&1' % script)
 
 
+    def test_ladder_arrival_misses_the_top_wall_port(self):
+        """A ladder edge must not pass THROUGH a port glyph standing on
+        the arrival wall (gallery review: fc dataIn bisected by the cdhs
+        compositions) — the arrival slides along the wall past the port."""
+        from diagramboxes import Diagram
+        d = Diagram()
+        top = d.add_node('Whole', ['block'], at=(200, 60))
+        bot = d.add_node('Part', ['block'], at=(200, 300))
+        bot.add_port('in : Housekeeping Data', side='top')
+        d.compose(top, bot)
+        d.render(routing='orthogonal')
+        e = d.edges[0]
+        port = bot.ports[0]
+        px, py, pw, ph = port.x, port.y, port.w, port.h
+        self.assertTrue(pw and ph, 'port rect not computed by render')
+        cx, cy = px + pw / 2, py + ph / 2     # the glyph's centre
+        for (x1, y1), (x2, y2) in zip(e.waypoints, list(e.waypoints)[1:]):
+            if x1 == x2 and min(y1, y2) < cy < max(y1, y2) and \
+                    abs(x1 - cx) < 3:
+                self.fail('vertical leg bisects the port glyph at (%s,%s)'
+                          % (round(x1), round(y1)))
+            if y1 == y2 and min(x1, x2) < cx < max(x1, x2) and \
+                    abs(y1 - cy) < 3:
+                self.fail('horizontal leg bisects the port glyph at (%s,%s)'
+                          % (round(x1), round(y1)))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -3168,6 +3168,21 @@ class Diagram:
             if getattr(a, 'at', None) is not None:
                 a.x, a.y = int(round(a.at[0])), int(round(a.at[1]))
         self._update_port_positions()
+        # sibling rank: edges repeating the SAME source->target pair (the
+        # cdhs→fc primary + backup compositions in fig3_1) fan out along
+        # their walls instead of drawing identical overlapping routes —
+        # the book shows two separate parallel lines.
+        self._sibling_rank = {}
+        rank = {}
+        for e in self.edges:
+            if self._is_visual_containment(e) or \
+                    getattr(e, '_nested_internal', False) or \
+                    getattr(e, '_manual_route', False):
+                continue
+            key = (id(e.source), id(e.target))
+            k = rank.get(key, 0)
+            self._sibling_rank[id(e)] = k
+            rank[key] = k + 1
         for e in self.edges:
             if getattr(e, '_manual_route', False):
                 continue    # script-curated waypoints survive re-renders
@@ -3249,9 +3264,38 @@ class Diagram:
             if s.cy < t.cy:
                 sx, sy = s.cx, sb[3] + (s.y + s.h - sb[3])
                 tx, ty = t.cx, tb[1]
+                s_side, t_side = 'bottom', 'top'
             else:
                 sx, sy = s.cx, sb[1]
                 tx, ty = t.cx, tb[3]
+                s_side, t_side = 'top', 'bottom'
+            # the ladder anchors never land on a port glyph standing on
+            # their wall (gallery review: fc dataIn bisected by the cdhs
+            # compositions) — slide along the wall past the glyph, the
+            # same contract the same-row anchors carry
+            (sx, sy) = _slide_off_ports((sx, sy), s, s_side)[0]
+            (tx, ty) = _slide_off_ports((tx, ty), t, t_side)[0]
+            k = self._sibling_rank.get(id(e), 0)
+            if k:
+                # fan repeated whole-part compositions: stagger BOTH
+                # wall anchors along the wall, AWAY from the wall's
+                # centre (a port there must not be re-crossed), so each
+                # sibling line stays parallel but distinct — the book's
+                # two cdhs→fc lines draw separately
+                def _fan(anchor, node, side, d):
+                    horiz = side in ('left', 'right')
+                    cur = anchor[1] if horiz else anchor[0]
+                    mid = (node.y + node.h / 2 if horiz
+                           else node.x + node.w / 2)
+                    sign = 1 if cur >= mid else -1
+                    v = cur + sign * d
+                    if horiz:
+                        lo, hi = node.y + 6, node.y + node.h - 6
+                        return (anchor[0], min(max(v, lo), hi))
+                    lo, hi = node.x + 6, node.x + node.w - 6
+                    return (min(max(v, lo), hi), anchor[1])
+                sx, sy = _fan((sx, sy), s, s_side, 7 * k)
+                tx, ty = _fan((tx, ty), t, t_side, 14 * k)
             if abs(sx - tx) <= 12:
                 e.route((sx, sy), (tx, ty))   # aligned: direct
                 return
@@ -3261,7 +3305,7 @@ class Diagram:
             # wall line reads as attachment along the outline (gallery
             # review: 'leaving the box along the wall').
             ylo, yhi = (sy, ty) if sy < ty else (ty, sy)
-            base = (sy + ty) // 2
+            base = (sy + ty) // 2 - 7 * self._sibling_rank.get(id(e), 0)
             channel, picked = None, False
             for off in range(0, int((yhi - ylo) // 3) + 2):
                 for my in ([base] if off == 0 else
