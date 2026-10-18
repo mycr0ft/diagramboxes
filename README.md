@@ -961,4 +961,13 @@ from diagramboxes import (
   interactive use.
 - **ELKjs produces wider diagrams** with different spacing than our Python
   routers — may exceed terminal width.
+## License
+
+GPL-3.0-or-later. See `LICENSE`.
+
+Note on dependencies: `drawille` (the braille canvas) is licensed
+AGPL-3.0-or-later. GPLv3 section 13 permits combining the two, and the network
+clause of AGPL section 13 applies to the combined work, so a network service
+built on diagramboxes must offer the corresponding source of the combination.
+
 # boxes

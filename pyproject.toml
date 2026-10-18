@@ -3,6 +3,11 @@ name = "diagramboxes"
 version = "0.18.5"
 description = "UML/SysML block diagrams in your terminal (and SVG)"
 authors = []
+license = "GPL-3.0-or-later"
+classifiers = [
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "Programming Language :: Python :: 3",
+]
 
 [tool.poetry.dependencies]
 python = "^3.10"
