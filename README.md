@@ -963,11 +963,13 @@ from diagramboxes import (
   routers — may exceed terminal width.
 ## License
 
-GPL-3.0-or-later. See `LICENSE`.
+MPL-2.0. See `LICENSE`.
 
 Note on dependencies: `drawille` (the braille canvas) is licensed
-AGPL-3.0-or-later. GPLv3 section 13 permits combining the two, and the network
-clause of AGPL section 13 applies to the combined work, so a network service
-built on diagramboxes must offer the corresponding source of the combination.
+AGPL-3.0-or-later. MPL-2.0 is compatible with the AGPL through its secondary-licence clause, and
+the network clause of AGPL section 13 applies to the combined work, so a network
+service built on diagramboxes must offer the corresponding source of the
+combination. Replacing drawille with an in-tree canvas would remove that
+constraint.
 
 # boxes

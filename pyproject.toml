@@ -3,9 +3,9 @@ name = "diagramboxes"
 version = "0.18.5"
 description = "UML/SysML block diagrams in your terminal (and SVG)"
 authors = []
-license = "GPL-3.0-or-later"
+license = "MPL-2.0"
 classifiers = [
-    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)",
     "Programming Language :: Python :: 3",
 ]
 
