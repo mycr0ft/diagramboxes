@@ -400,7 +400,7 @@ class Node:
     """
 
     def __init__(self, name, stereotypes=None, attributes=None, rounded=False, dashed=False,
-                 compartments=None, at=None, chamfer=0, cube=False):
+                 compartments=None, at=None, chamfer=0, cube=False, bundle_block=False):
         self.name = name
         self.stereotypes = stereotypes or []
         self.attributes = attributes or []
@@ -423,6 +423,11 @@ class Node:
         # fixed-position hint (reproduction pin): honored by layout()
         # only when EVERY top-level node carries one
         self.at = tuple(at) if at is not None else None
+        # Bundle pre-pass (2026-11-16): a block is a layout device that stands in for
+        # a group of siblings while the ranks are assigned, then places them inside
+        # itself and disappears.  ``_bundle`` holds (member, dx, dy) and the direction.
+        self.bundle_block = bundle_block
+        self._bundle: dict | None = None
         self._calc_size()
 
     def _calc_size(self):
@@ -2709,6 +2714,207 @@ class Diagram:
             return False
         return edge.target in edge.source.children
 
+    # ---- bundle pre-pass (2026-11-16) --------------------------------
+    #: A group needs this many members before it is drawn as a block.  ortho
+    #: collapses more than three; two or three already pack acceptably in a rank.
+    BUNDLE_MIN_MEMBERS = 4
+
+    def _bundle_candidates(self):
+        """Leaf siblings that each carry exactly one edge to the same foreign node.
+
+        This is the graph transform ortho applies before its layout engine sees the
+        graph, brought to a router that places ranks itself.  N leaves that all feed
+        one box otherwise occupy N slots of a single rank, which is how a 32-part tree
+        reaches 5,657 pt wide; collapsed into one block the rank holds one slot and the
+        fan-out is routed inside it.
+
+        Eligible members are leaves with no ports, no children, no pin and exactly one
+        edge, all edges going to the same node in the same direction.  A group of
+        fewer than ``BUNDLE_MIN_MEMBERS`` is left alone.
+        """
+        child_nodes = set(self._child_nodes())
+        groups = {}
+        for n in self.nodes:
+            if n in child_nodes or n.bundle_block:
+                continue
+            if getattr(n, 'at', None) is not None:
+                continue                        # a pin is the author's placement
+            if n.ports or getattr(n, 'children', None):
+                continue
+            incident = [e for e in self.edges
+                        if (e.source is n or e.target is n)
+                        and not getattr(e, '_nested_internal', False)
+                        and not isinstance(e.source, (Comment, View, FramePort))
+                        and not isinstance(e.target, (Comment, View, FramePort))
+                        and not getattr(e.source, 'is_par_param', False)
+                        and not getattr(e.target, 'is_par_param', False)]
+            if len(incident) != 1:
+                continue
+            e = incident[0]
+            if e.source is n and e.target is n:
+                continue
+            if getattr(e, 'source_port', None) or getattr(e, 'target_port', None):
+                continue                        # port-anchored routes are the engine's
+            outgoing = e.source is n
+            foreign = e.target if outgoing else e.source
+            if foreign.bundle_block:
+                continue
+            key = (id(foreign), outgoing)
+            groups.setdefault(key, (foreign, outgoing, []))[2].append((n, e))
+        return [g for g in groups.values() if len(g[2]) >= self.BUNDLE_MIN_MEMBERS]
+
+    def _collapse_bundles(self, node_gap):
+        """Replace each eligible group with one block the size of a grid of members."""
+        for _foreign, outgoing, members in self._bundle_candidates():
+            cell_w = max(m.w for m, _ in members)
+            cell_h = max(m.h for m, _ in members)
+            count = len(members)
+            # At most two rows: a block is taller than the rank it replaces, and every
+            # extra row of height costs a figure its clean corridors (PartsTree went
+            # 2317x592 -> 2316x741 with an uncapped grid and lost one edge to a box).
+            cols = count if count <= 3 else -(-count // 2)
+            rows = -(-count // cols)
+            gap_x = max(20, node_gap * 2)
+            gap_y = max(12, node_gap)
+            pad = 10
+
+            blk = Node('', bundle_block=True)
+            blk.w = cols * cell_w + (cols - 1) * gap_x + 2 * pad
+            blk.h = rows * cell_h + (rows - 1) * gap_y + 2 * pad
+            blk._bundle = {'members': [], 'outgoing': outgoing}
+            for i, (m, e) in enumerate(members):
+                col, row = i % cols, i // cols
+                blk._bundle['members'].append(
+                    (m, pad + col * (cell_w + gap_x), pad + row * (cell_h + gap_y)))
+                e._bundle_origin = (m, 'source' if outgoing else 'target')
+                if outgoing:
+                    e.source = blk
+                else:
+                    e.target = blk
+            self.nodes.append(blk)
+
+    def _expand_bundles(self):
+        """Place the members inside their block and splice each line out of it.
+
+        The block itself is a layout device and is removed: the renderers only ever
+        see the members, each positioned in its cell, with a route that leaves the
+        member's wall, crosses the block gutter and joins the route the router
+        computed for the block as a whole.
+        """
+        blocks = [n for n in self.nodes if n.bundle_block]
+        for blk in blocks:
+            for m, dx, dy in blk._bundle['members']:
+                m.x = blk.x + dx
+                m.y = blk.y + dy
+        for blk in blocks:
+            for e in self.edges:
+                origin = getattr(e, '_bundle_origin', None)
+                if origin is None:
+                    continue
+                m, end = origin
+                if end == 'source' and e.source is blk:
+                    e.source = m
+                elif end == 'target' and e.target is blk:
+                    e.target = m
+                e.waypoints = self._splice_bundle_route(blk, m, e, end == 'source')
+            self.nodes.remove(blk)
+
+    def _splice_bundle_route(self, blk, member, edge, outgoing):
+        """Member wall -> block gutter -> the route the router gave the block."""
+        pts = [tuple(p) for p in (edge.waypoints or ())]
+
+        def inside(p):
+            # strictly inside: a point ON the border is where the router's route leaves
+            # the block, which is exactly the point the member's line has to reach
+            return (blk.x < p[0] < blk.x + blk.w
+                    and blk.y < p[1] < blk.y + blk.h)
+
+        if not pts:
+            return [(member.cx, member.cy), (blk.cx, blk.cy)]
+        # The router's route starts (or ends) on the block's border.  The first point
+        # outside the block is where our internal line has to arrive.
+        exit_pt = next((p for p in pts if not inside(p)), None)
+        outside_from = pts.index(exit_pt) if exit_pt is not None else 0
+        if exit_pt is None:
+            exit_pt = pts[0] if outgoing else pts[-1]
+
+        # Dock on the wall facing the exit and leave that wall OUTWARD.  Choosing the
+        # wall by the exit's y alone produced a lead that started on the left wall and
+        # ran right through the member's own box, which the corpus render showed and no
+        # count caught: the member was not in its own obstacle set.
+        if exit_pt[1] + 2 < member.y:
+            anchor, axis, outward = (member.cx, member.y), 'v', -1
+        elif exit_pt[1] - 2 > member.y + member.h:
+            anchor, axis, outward = (member.cx, member.y + member.h), 'v', +1
+        elif exit_pt[0] < member.cx:
+            anchor, axis, outward = (member.x, member.cy), 'h', -1
+        else:
+            anchor, axis, outward = (member.x + member.w, member.cy), 'h', +1
+
+        far = edge.source if not outgoing else edge.target
+        obstacles = [n for n in self.nodes
+                     if n is not member and n is not far and not n.bundle_block]
+
+        # Lanes run down the MIDDLE of the block's gutters, never just off a box edge:
+        # a lane 6 pt above a member's top row is what drew a bar along the top of two
+        # boxes on the corpus render.
+        lanes_x: set[float] = {exit_pt[0]}
+        lanes_y: set[float] = {exit_pt[1]}
+        cells = [(m.x, m.y, m.w, m.h) for m, _dx, _dy in blk._bundle['members']]
+        xs = sorted({c[0] for c in cells} | {c[0] + c[2] for c in cells})
+        ys = sorted({c[1] for c in cells} | {c[1] + c[3] for c in cells})
+        # Integer lanes only: the braille renderer rasterises paths with range(), and a
+        # float waypoint raises TypeError there even though SVG would accept it.
+        lanes_x.update(round((a + b) / 2.0) for a, b in zip(xs, xs[1:]) if b - a > 1)
+        lanes_y.update(round((a + b) / 2.0) for a, b in zip(ys, ys[1:]) if b - a > 1)
+        # and the middle of the block's own padding, for a lead that leaves round the outside
+        lanes_x.update((round(blk.x + 5), round(blk.x + blk.w - 5)))
+        lanes_y.update((round(blk.y + 5), round(blk.y + blk.h - 5)))
+
+        # Each member needs its OWN lane: converging every lead on the shared exit
+        # point drew collinear runs on top of each other, which reads as one bar
+        # spanning the block rather than four lines.
+        index = next((i for i, (m, _dx, _dy) in enumerate(blk._bundle['members'])
+                      if m is member), 0)
+        spread = 6 * (index + 1) * outward
+        if axis == 'h':
+            lanes_x.add(round(anchor[0] + spread))
+        else:
+            lanes_y.add(round(anchor[1] + spread))
+
+        candidates = [[anchor, exit_pt]]
+        for lane_x in lanes_x:
+            if axis == 'h' and (lane_x - anchor[0]) * outward <= 0:
+                continue                     # must leave the wall outward first
+            candidates.append([anchor, (lane_x, anchor[1]), (lane_x, exit_pt[1]), exit_pt])
+        for lane_y in lanes_y:
+            if axis == 'v' and (lane_y - anchor[1]) * outward <= 0:
+                continue
+            candidates.append([anchor, (anchor[0], lane_y), (exit_pt[0], lane_y), exit_pt])
+
+        best = None
+        for cand in candidates:
+            cand = [p for i, p in enumerate(cand) if i == 0 or p != cand[i - 1]]
+            hits = 0
+            for index, ((x1, y1), (x2, y2)) in enumerate(zip(cand, cand[1:])):
+                if self._segment_hits(x1, y1, x2, y2, obstacles)[0]:
+                    hits += 1
+                # never cut back through the member's own box after leaving it
+                if index > 0 and self._segment_hits(x1, y1, x2, y2, [member])[0]:
+                    hits += 1
+            length = sum(abs(x2 - x1) + abs(y2 - y1)
+                         for (x1, y1), (x2, y2) in zip(cand, cand[1:]))
+            score = (hits, len(cand) - 2, length)
+            if best is None or score < best[0]:
+                best = (score, cand)
+        lead = [tuple(map(round, p)) for p in (best[1] if best else [anchor, exit_pt])]
+
+        if outgoing:
+            rest = pts[outside_from:]
+            return lead + [p for p in rest if p != lead[-1]]
+        rest = pts[:outside_from + 1]
+        return rest + [p for p in reversed(lead) if p != rest[-1]]
+
     def _assign_layers(self):
         child_nodes = self._child_nodes()
         eligible = ([n for n in self.nodes if n not in child_nodes]
@@ -3339,6 +3545,37 @@ class Diagram:
             e.route((sx, sy), (sx, channel), (tx, channel), (tx, ty))
 
 
+    def _segments_clear(self, pts, obstacles):
+        """Every segment of ``pts`` clear of ``obstacles``."""
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+            if self._segment_hits(x1, y1, x2, y2, obstacles)[0]:
+                return False
+        return True
+
+    def _route_detour(self, e, sx, sy, tx, ty, obstacles):
+        """Route round the outside of the figure rather than through a box.
+
+        The gap search only ever tests its horizontal segment and then takes the first
+        candidate even when it crosses, so an edge with no clean gap was drawn through
+        whatever sat in the way.  A detour outside the band costs two bends and is
+        always worth more than a line through a block.
+        """
+        xs = [n.x for n in self.nodes] + [n.x + n.w for n in self.nodes]
+        ys = [n.y for n in self.nodes] + [n.y + n.h for n in self.nodes]
+        if not xs:
+            return False
+        for lane in (round(min(xs) - 20), round(max(xs) + 20)):
+            pts = [(sx, sy), (lane, sy), (lane, ty), (tx, ty)]
+            if self._segments_clear(pts, obstacles):
+                e.route(*pts)
+                return True
+        for lane in (round(min(ys) - 20), round(max(ys) + 20)):
+            pts = [(sx, sy), (sx, lane), (tx, lane), (tx, ty)]
+            if self._segments_clear(pts, obstacles):
+                e.route(*pts)
+                return True
+        return False
+
     def _route_orthogonal(self, e, layer_of, layers, gap_used=None):
         if e.source_port and e.target_port:
             self._port_route(e)
@@ -3395,7 +3632,11 @@ class Diagram:
             if gap_used is not None:
                 gap_used[gap_key] = used + 1
 
-            e.route((sx, sy), (sx, my), (tx, my), (tx, ty))
+            pts = [(sx, sy), (sx, my), (tx, my), (tx, ty)]
+            if self._segments_clear(pts, obstacles):
+                e.route(*pts)
+            elif not self._route_detour(e, sx, sy, tx, ty, obstacles):
+                e.route(*pts)      # nothing clean exists; keep the gap route rather than none
         elif sl > tl:
             # Reverse: source below target — route upward
             sx, sy = e.source.cx, e.source.y
@@ -3417,9 +3658,19 @@ class Diagram:
             my = base + used * 3
             if gap_used is not None:
                 gap_used[gap_key] = used + 1
-            e.route((sx, sy), (sx, my), (tx, my), (tx, ty))
+            pts = [(sx, sy), (sx, my), (tx, my), (tx, ty)]
+            if self._segments_clear(pts, obstacles):
+                e.route(*pts)
+            elif not self._route_detour(e, sx, sy, tx, ty, obstacles):
+                e.route(*pts)
         else:
             self._route_straight(e, layer_of)
+            # Same-layer edges got a single straight line and no clearance test at all,
+            # so a pair with a box between them was drawn through it.  A detour beats
+            # that even at the cost of two bends.
+            pts = list(e.waypoints or ())
+            if len(pts) == 2 and not self._segments_clear(pts, obstacles):
+                self._route_detour(e, pts[0][0], pts[0][1], pts[1][0], pts[1][1], obstacles)
 
     # ── special-node edge routing (Comment / View) ──
 
@@ -3529,7 +3780,7 @@ class Diagram:
     # ── layout entry point ──
 
     def layout(self, routing='orthogonal', layer_gap=50, node_gap=12,
-              margin=8, elk_options=None):
+                  margin=8, elk_options=None, bundle=True):
         """Compute node positions and edge waypoints.
 
         After calling ``layout()``, nodes have ``.x``, ``.y``, ``.w``,
@@ -3548,6 +3799,11 @@ class Diagram:
             Horizontal gap between nodes in the same layer (pixels).
         margin : int
             Left/top margin (pixels).
+        bundle : bool
+            Collapse groups of sibling leaves that all feed one box into a block before
+            the ranks are assigned (default True).  Set False for the pre-pass-free
+            layout; the comparison is measured on the model corpus, where bundling trades
+            one routing-clean figure for one readable one.
         """
         self._layer_gap = layer_gap
 
@@ -3596,6 +3852,11 @@ class Diagram:
             self._refresh_internal_edges()
             self._update_port_positions()
             return
+
+        # Bundle pre-pass: N leaves that all feed one box become one block before the
+        # ranks are assigned, so the rank holds a single slot (see _bundle_candidates).
+        if bundle:
+            self._collapse_bundles(node_gap)
 
         layers, layer_of = self._assign_layers()
         y = margin
@@ -3651,6 +3912,10 @@ class Diagram:
                 self._route_orthogonal(e, layer_of, layers, gap_used)
             else:
                 self._route_straight(e, layer_of)
+
+        # Place each block's members inside it and splice their lines into the block's
+        # routes; the block is a layout device and is gone afterwards.
+        self._expand_bundles()
 
     def _content_bounds(self):
         """Union bounding box of all rendered content (nodes+ports, comments,
