@@ -26,8 +26,23 @@ primitives.py    : drawille-based terminal drawing
 svg_canvas.py    : SVG vector drawing
 """
 from math import atan2, cos, sin, pi, radians
-
-from drawille import Canvas, line
+try:  # SVG render path needs no drawille (browser builds exclude it)
+    from drawille import Canvas, line
+except ImportError:  # braille render() raises on first use instead
+    def _no_drawille(*_a, **_k):
+        raise ImportError(
+            'drawille is required for braille rendering '
+            '(SVG rendering works without it)')
+    class Canvas:  # type:ignore[no-redef]
+        def __init__(self, *_a, **_k):
+            _no_drawille()
+        def set(self, *_a, **_k):
+            _no_drawille()
+        def set_text(self, *_a, **_k):
+            _no_drawille()
+        def frame(self, *_a, **_k):
+            _no_drawille()
+    line = _no_drawille  # type:ignore[assignment,misc]
 from diagramboxes.primitives import draw_polyline, draw_relation, draw_class_box, draw_port_box, \
     draw_comment_box, draw_view_box, draw_start_node, draw_done_node, draw_terminate_node, \
     draw_fork_join_node, draw_decision_node, draw_interface, \

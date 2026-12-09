@@ -20,7 +20,23 @@ layout.py     : Diagram / Node / Edge classes that call these primitives
 """
 
 from math import atan2, cos, sin, pi
-from drawille import Canvas, line
+try:  # SVG render path needs no drawille (browser builds exclude it)
+    from drawille import Canvas, line
+except ImportError:  # braille draw_* functions raise on first use instead
+    def _no_drawille(*_a, **_k):
+        raise ImportError(
+            'drawille is required for braille rendering '
+            '(SVG rendering works without it)')
+    class Canvas:  # type:ignore[no-redef]
+        def __init__(self, *_a, **_k):
+            _no_drawille()
+        def set(self, *_a, **_k):
+            _no_drawille()
+        def set_text(self, *_a, **_k):
+            _no_drawille()
+        def frame(self, *_a, **_k):
+            _no_drawille()
+    line = _no_drawille  # type:ignore[assignment,misc]
 
 # ── constants ──
 NONE = 'none'
