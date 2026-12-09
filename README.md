@@ -2,7 +2,7 @@
 
 **diagramboxes** is a pure-Python library for rendering UML/SysML-like block diagrams
 using Unicode braille characters (via [drawille](https://github.com/asciimoo/drawille))
-or as SVG. It supports four routing engines, ports as small boundary boxes, node
+or as SVG. It supports five routing engines, ports as small boundary boxes, node
 attributes, multiple arrowhead styles, and label collision avoidance.
 
 ```
