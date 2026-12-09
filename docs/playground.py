@@ -288,7 +288,7 @@ async def load_wheel():
             import diagramboxes as db
             _db, _source = db, 'local wheel {0} (zipimport)'.format(path)
             return
-    raise RuntimeError('no wheel: PyPI install failed and none of %s served locally' % WHEEL_FALLBACKS)
+    raise RuntimeError('no wheel: PyPI failed ({0}) and none of {1} served locally'.format(_micropip_err, WHEEL_FALLBACKS))
 
 
 async def main():
