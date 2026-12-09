@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🧰 diagramboxes — live renderer</title>
+<link rel="preconnect" href="https://pyscript.net">
+<script defer type="module" src="https://pyscript.net/releases/2026.7.3/core.js"></script>
+<link rel="stylesheet" href="https://pyscript.net/releases/2026.7.3/core.css">
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f7f6f3; color: #1c1c1c; }
+  header { padding: 14px 20px; border-bottom: 1px solid #ddd; background: #fff; }
+  h1 { font-size: 1.15rem; margin: 0 0 2px; }
+  header p { margin: 0; font-size: 0.85rem; color: #555; }
+  header a { color: #0b6bcb; }
+  #controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: end;
+              padding: 10px 20px; border-bottom: 1px solid #ddd; background: #fff; }
+  .ctl { display: flex; flex-direction: column; gap: 3px; font-size: 0.8rem; color: #444; }
+  select, button, input[type=range] { font-size: 0.9rem; }
+  label { font-weight: 600; }
+  button { padding: 5px 14px; cursor: pointer; }
+  select:disabled { background: #eee; color: #999; }
+  #status { padding: 6px 20px; font-size: 0.8rem; font-family: monospace; min-height: 1.2em; }
+  #status.err { color: #b00020; }
+  #figure { padding: 10px 20px; overflow: auto; }
+  #figure svg { max-width: 100%; height: auto; background: #fff; }
+  #srcwrap { margin: 14px 20px 30px; }
+  #srcwrap h2 { font-size: 0.85rem; color: #555; margin: 0 0 4px; }
+  pre { background: #1e1e1e; color: #d4d4d4; padding: 12px; border-radius: 6px;
+        font-size: 0.78rem; overflow: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧰 diagramboxes — UML/SysML block diagrams, rendered live in your browser</h1>
+  <p>
+    Pure Python via <a href="https://pyscript.net">PyScript</a>/Pyodide — the diagram is built and
+    laid out by the real <code>diagramboxes</code> package
+    (<a href="https://pypi.org/project/diagramboxes/">PyPI wheel</a>), SVG only.
+    <code>elk</code>/<code>pyelk</code> need a Node subprocess and are terminal-only.
+  </p>
+</header>
+
+<div id="controls">
+  <div class="ctl">
+    <label for="preset">Diagram</label>
+    <select id="preset"></select>
+  </div>
+  <div class="ctl">
+    <label for="routing">Routing engine</label>
+    <select id="routing">
+      <option value="sugiyama">sugiyama (5-stage, crossing minimisation)</option>
+      <option value="orthogonal" selected>orthogonal (Manhattan, port-aware)</option>
+      <option value="straight">straight (center-to-center)</option>
+      <option value="elk" disabled>elk — needs Node subprocess</option>
+      <option value="pyelk" disabled>pyelk — needs Node subprocess</option>
+    </select>
+  </div>
+  <div class="ctl">
+    <label for="node_gap"><span id="node_gap_v">60</span> · node gap</label>
+    <input type="range" id="node_gap" min="10" max="140" step="2" value="60">
+  </div>
+  <div class="ctl">
+    <label for="layer_gap"><span id="layer_gap_v">50</span> · layer gap</label>
+    <input type="range" id="layer_gap" min="20" max="160" step="2" value="50">
+  </div>
+  <button id="render">Render</button>
+</div>
+
+<div id="status">loading Pyodide…</div>
+<div id="figure"></div>
+<div id="srcwrap">
+  <h2>Python source for the diagram above (this is all it takes on the terminal, too)</h2>
+  <pre id="source"></pre>
+</div>
+
+<script type="py" src="playground.py"></script>
+</body>
+</html>

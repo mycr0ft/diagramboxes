@@ -42,6 +42,27 @@ attributes, multiple arrowhead styles, and label collision avoidance.
 > Terminal output of `demo.py` — a SysML block diagram with top-down composition
 > edges and lateral port-to-port connections. Rendered with `routing='orthogonal'`.
 
+## Try it in the browser
+
+**[🧰 Live renderer — https://mycr0ft.github.io/diagramboxes/](https://mycr0ft.github.io/diagramboxes/)**
+
+diagramboxes runs unchanged in the page: the browser builds a preset diagram, lays
+it out and injects SVG — pure Python via
+[PyScript](https://pyscript.net)/Pyodide, wheel straight from PyPI
+(`micropip`, `deps=False`, so drawille stays out of the browser). Pick a preset
+(blocks with ports, composite nesting, state machine, activity flow), switch the
+routing engine between `sugiyama`, `orthogonal` and `straight`, drag the gap
+sliders, and re-render on the fly; the equivalent Python source is shown under
+the figure. `elk`/`pyelk` stay terminal-only (Node subprocess).
+
+Run it locally from the repo root:
+
+```bash
+poetry build
+python -m http.server 8730
+# open http://127.0.0.1:8730/docs/  (wheel served from dist/)
+```
+
 ## Installation
 
 ```bash
