@@ -259,6 +259,7 @@ async def load_wheel():
     global _db, _source
 
     # primary: straight from PyPI (deps=False keeps drawille out of the browser)
+    _micropip_err = None
     try:
         status('fetching diagramboxes wheel from PyPI…')
         import micropip
@@ -269,9 +270,10 @@ async def load_wheel():
             import diagramboxes as db
             _db, _source = db, 'PyPI wheel v{0} (micropip)'.format(md.version('diagramboxes'))
             return
-        status('PyPI has v{0}, want ≥ {1} — falling back to local dist wheel'.format(ver, MIN_VERSION))
-    except Exception:
-        pass
+        _micropip_err = 'PyPI has v{0}, want ≥ {1}'.format(ver, MIN_VERSION)
+    except Exception as exc:
+        _micropip_err = '{0}: {1}'.format(type(exc).__name__, exc)
+    status('PyPI wheel unavailable ({0}) — trying local dist wheel'.format(_micropip_err))
 
     # fallback: repo-local build (python -m http.server from the repo root)
     import sys
