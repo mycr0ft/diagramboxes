@@ -1,8 +1,8 @@
 [tool.poetry]
 name = "diagramboxes"
-version = "0.18.9"
+version = "0.18.10"
 description = "UML/SysML block diagrams in your terminal (and SVG)"
-authors = []
+authors = ["Jon R. Fox <jon.fox@drfox.com>"]
 license = "MPL-2.0"
 classifiers = [
     "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)",
