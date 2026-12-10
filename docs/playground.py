@@ -18,6 +18,7 @@ WHEEL_FALLBACKS = [
 MIN_VERSION = (0, 18, 6)
 
 _db = None          # resolved diagramboxes module
+_de = None          # resolved diagramedges module (None if it failed to load)
 _source = 'PyPI (micropip)'
 
 
@@ -234,6 +235,8 @@ def render(event=None):
         return
     try:
         opts = read_opts()
+        if opts['routing'] == 'diagramedges' and _de is None:
+            raise RuntimeError("routing='diagramedges' did not load in this browser")
         name, source, build = PRESETS[opts['preset']]
         d = _db.Diagram()
         build(d, opts)
@@ -255,6 +258,36 @@ def render(event=None):
         status('render failed: {0}: {1}'.format(type(exc).__name__, exc), err=True)
 
 
+# ------------------------------------------------------------- diagramedges
+
+def _enable_diagramedges_option(ver):
+    """Un-mute the diagramedges routing option and label it with the version."""
+    opt = js.document.querySelector('#routing option[value="diagramedges"]')
+    if opt is not None:
+        opt.removeAttribute('disabled')
+        opt.text = 'diagramedges (pure-Python ELK port, v{0})'.format(ver)
+
+async def load_diagramedges():
+    """Pull the pure-Python ELK port into Pyodide; failure just leaves the
+    diagramedges option disabled, the other routings keep working."""
+    global _de
+    try:
+        status('fetching diagramedges wheel from PyPI…')
+        import micropip
+        await micropip.install('diagramedges', deps=False)
+        import importlib.metadata as md
+        import diagramedges as de
+        _de = de
+        ver = md.version('diagramedges')
+        _enable_diagramedges_option(ver)
+        return 'diagramedges v{0} (micropip)'.format(ver)
+    except Exception as exc:
+        opt = js.document.querySelector('#routing option[value="diagramedges"]')
+        if opt is not None:
+            opt.text = 'diagramedges — not in this browser ({0})'.format(type(exc).__name__)
+        return None
+
+
 async def load_wheel():
     global _db, _source
 
@@ -269,6 +302,9 @@ async def load_wheel():
         if ver >= MIN_VERSION:
             import diagramboxes as db
             _db, _source = db, 'PyPI wheel v{0} (micropip)'.format(md.version('diagramboxes'))
+            de_result = await load_diagramedges()
+            if de_result:
+                _source = '{0} + {1}'.format(_source, de_result)
             return
         _micropip_err = 'PyPI has v{0}, want ≥ {1}'.format(ver, MIN_VERSION)
     except Exception as exc:
@@ -287,6 +323,9 @@ async def load_wheel():
             sys.path.insert(0, '/tmp/diagramboxes.whl')
             import diagramboxes as db
             _db, _source = db, 'local wheel {0} (zipimport)'.format(path)
+            de_result = await load_diagramedges()
+            if de_result:
+                _source = '{0} + {1}'.format(_source, de_result)
             return
     raise RuntimeError('no wheel: PyPI failed ({0}) and none of {1} served locally'.format(_micropip_err, WHEEL_FALLBACKS))
 

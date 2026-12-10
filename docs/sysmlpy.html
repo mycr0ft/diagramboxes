@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>📐 sysmlpy — SysML v2 boxes views, live in your browser</title>
+<script defer type="module" src="vendor/core.js"></script>
+<link rel="stylesheet" href="vendor/core.css">
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f7f6f3; color: #1c1c1c; }
+  header { padding: 14px 20px; border-bottom: 1px solid #ddd; background: #fff; }
+  h1 { font-size: 1.15rem; margin: 0 0 2px; }
+  header p { margin: 0; font-size: 0.85rem; color: #555; }
+  header a { color: #0b6bcb; }
+  #controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: end;
+              padding: 10px 20px; border-bottom: 1px solid #ddd; background: #fff; }
+  .ctl { display: flex; flex-direction: column; gap: 3px; font-size: 0.8rem; color: #444; }
+  select, button { font-size: 0.9rem; }
+  label { font-weight: 600; }
+  button { padding: 5px 14px; cursor: pointer; }
+  #model { display: block; width: 100%; box-sizing: border-box; margin: 10px 20px;
+           min-height: 240px; font-family: ui-monospace, monospace; font-size: 0.8rem;
+           padding: 10px; border: 1px solid #ccc; border-radius: 6px; resize: vertical; }
+  #status { padding: 6px 20px; font-size: 0.8rem; font-family: monospace; min-height: 1.2em; }
+  #status.err { color: #b00020; }
+  #stats { padding: 0 20px 6px; font-size: 0.8rem; font-family: monospace; color: #555; }
+  #figure { padding: 10px 20px; overflow: auto; }
+  #figure svg { max-width: 100%; height: auto; background: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📐 sysmlpy — SysML v2 parsed and rendered as boxes views, live in your browser</h1>
+  <p>
+    The full <a href="https://pypi.org/project/sysmlpy/">sysmlpy</a> toolchain runs
+    in PyScript/Pyodide: the SysML v2 text below is parsed with the real ANTLR-based
+    grammar, projected to a <code>boxes</code> interconnection view, then laid out by
+    <a href="https://pypi.org/project/diagramboxes/">diagramboxes</a> with the
+    <a href="https://pypi.org/project/diagramedges/">diagramedges</a> pure-Python ELK
+    port for edge routing. Nothing leaves the browser. Edit the model and re-render.
+  </p>
+</header>
+
+<div id="controls">
+  <div class="ctl">
+    <label for="preset">Model</label>
+    <select id="preset">
+      <option value="0" selected>Vehicle powertrain (IV)</option>
+      <option value="1">Pump station (IV)</option>
+    </select>
+  </div>
+  <div class="ctl">
+    <label for="routing">Routing engine</label>
+    <select id="routing">
+      <option value="sugiyama">sugiyama (5-stage, crossing minimisation)</option>
+      <option value="orthogonal">orthogonal (Manhattan, port-aware)</option>
+      <option value="straight">straight (center-to-center)</option>
+      <option value="diagramedges" selected>diagramedges (pure-Python ELK port)</option>
+    </select>
+  </div>
+  <button id="render">Parse + render</button>
+</div>
+
+<textarea id="model" spellcheck="false"></textarea>
+<div id="status">loading Pyodide + sysmlpy/diagramboxes/diagramedges wheels…</div>
+<div id="stats"></div>
+<div id="figure"></div>
+
+<py-config>
+  packages = ["micropip"]
+</py-config>
+<script type="py" src="sysmlpy_playground.py?20261210g"></script>
+</body>
+</html>

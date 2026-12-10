@@ -3156,9 +3156,20 @@ class Diagram:
         edge endpoints.  The first segment may graze the source node and
         the last the target node (each departs from / lands on its own
         port face); all other segments must clear both endpoints too.
+
+        Port-connected edges between siblings nested in the same
+        composite (reanchor_nested off) are allowed to route through
+        that composite's interior: composites that are ancestors of
+        both endpoints are exempt from the node-body obstacle set (but
+        their own port boxes stay, along with port boxes generally).
         """
-        foreign = [n for n in self.nodes if n not in (e.source, e.target)]
-        foreign_ports = [(p, p.box()) for n in foreign for p in n.ports]
+        shared = set(map(id, self._shared_ancestors(e.source, e.target)))
+        foreign = [n for n in self.nodes
+                   if n is not e.source and n is not e.target
+                   and id(n) not in shared]
+        foreign_ports = [(p, p.box()) for n in self.nodes
+                         if n is not e.source and n is not e.target
+                         for p in n.ports]
 
         def _hits(seg, box, pad=1):
             (x1, y1), (x2, y2) = seg
@@ -3193,6 +3204,54 @@ class Diagram:
                     return False
         return True
 
+    @staticmethod
+    def _top_ancestor_of(n):
+        while n.parent is not None:
+            n = n.parent
+        return n
+
+    def _shared_ancestors(self, a, b):
+        """Ancestors common to both nodes, ordered near (first) to root.
+
+        Used by ``_route_clear`` to let port-connected sibling edges run
+        through the interior of a composite both endpoints live in.
+        """
+        def _chain(n):
+            out = []
+            n = n.parent
+            while n is not None:
+                out.append(n)
+                n = n.parent
+            return out
+        ids = set(map(id, _chain(b)))
+        return [n for n in _chain(a) if id(n) in ids]
+
+    def _reroute_nested_port_edges(self):
+        """Re-anchor ported edges whose endpoints share a composite ancestor.
+
+        Engines that route edges in a flat frame (elk / diagramedges lay
+        the nested children into their composite only after layout, and
+        sugiyama routes before placement) leave such edges in the
+        engine's frame; with ``reanchor_nested`` off nothing re-anchors
+        them.  Ports are refreshed by then and ``_route_clear`` exempts
+        the shared composites, so a port-to-port reroute can find a way
+        through the composite interior in the final frame.
+        """
+        for e in self.edges:
+            if getattr(e, '_nested_internal', False):
+                continue
+            if self._is_visual_containment(e):
+                continue
+            if e.source is e.target:
+                continue
+            if not (e.source_port or e.target_port):
+                continue
+            if isinstance(e.source, (Comment, View)) or isinstance(e.target, (Comment, View)):
+                continue
+            if self._top_ancestor_of(e.source) is not self._top_ancestor_of(e.target):
+                continue
+            self._port_route(e)
+
     def _bypass_candidates(self, sx, sy, ax, ay, e):
         """Y-sequence candidates for a wrap-around bypass leg.
 
@@ -3214,6 +3273,11 @@ class Diagram:
             band = list(range(lo + 6, hi - 6, step))
             band.sort(key=lambda y: abs(y - (lo + hi) / 2))
             cands.extend(band)
+        elif hi - lo > 4:
+            # Narrow corridor: a band on the gap's midline clears both
+            # boxes, while an edge-offset band would ride the neighbouring
+            # box's border (grazing the source reads as an overlap).
+            cands.append((lo + hi) // 2)
 
         # Just beyond the target box (above and below)
         for base in (tgt_top - 6, tgt_top - 14, tgt_top - 24,
@@ -3852,6 +3916,7 @@ class Diagram:
             self._place_nested_tree()
             self._refresh_internal_edges()
             self._update_port_positions()
+            self._reroute_nested_port_edges()
             return
 
         if routing == 'elk':
@@ -3866,6 +3931,7 @@ class Diagram:
             self._place_nested_tree()
             self._refresh_internal_edges()
             self._update_port_positions()
+            self._reroute_nested_port_edges()
             return
 
         if routing in ('diagramedges', 'pyelk'):
@@ -3882,6 +3948,7 @@ class Diagram:
             self._place_nested_tree()
             self._refresh_internal_edges()
             self._update_port_positions()
+            self._reroute_nested_port_edges()
             return
 
         # Bundle pre-pass: N leaves that all feed one box become one block before the
@@ -3900,8 +3967,6 @@ class Diagram:
                 x += n.w + node_gap
                 max_h = max(max_h, n.h)
             y += max_h + layer_gap
-
-        self._update_port_positions()
 
         # Place extras (comments, views) below the last layer
         child_nodes = self._child_nodes()
@@ -3927,9 +3992,13 @@ class Diagram:
                     cy += child.h + 4
 
         # Position children inside composite nodes (v0.4.0), then refresh
-        # internal-edge waypoints (children are now positioned).
+        # internal-edge waypoints (children are now positioned).  Port
+        # positions are refreshed here too, so the loop below anchors on
+        # the final frame (ports must not be refreshed before children
+        # are placed back inside their composites).
         self._place_nested_tree()
         self._refresh_internal_edges()
+        self._update_port_positions()
 
         gap_used = {}
         for e in self.edges:

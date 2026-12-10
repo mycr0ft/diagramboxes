@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>🧰 diagramboxes — live renderer</title>
-<link rel="preconnect" href="https://pyscript.net">
-<script defer type="module" src="https://pyscript.net/releases/2026.7.3/core.js"></script>
-<link rel="stylesheet" href="https://pyscript.net/releases/2026.7.3/core.css">
+<script defer type="module" src="vendor/core.js"></script>
+<link rel="stylesheet" href="vendor/core.css">
 <style>
   :root { color-scheme: light dark; }
   body { font-family: system-ui, sans-serif; margin: 0; background: #f7f6f3; color: #1c1c1c; }
@@ -39,7 +38,8 @@
     laid out by the real <code>diagramboxes</code> package
     (<a href="https://pypi.org/project/diagramboxes/">PyPI wheel</a>), SVG only.
     <code>elk</code> needs a Node subprocess and is terminal-only; <code>diagramedges</code>
-    runs in-process but isn't bundled in the browser environment.
+    (the pure-Python ELK port) also ships into the browser as a Pyodide wheel,
+    so it works here too.
   </p>
 </header>
 
@@ -55,7 +55,7 @@
       <option value="orthogonal" selected>orthogonal (Manhattan, port-aware)</option>
       <option value="straight">straight (center-to-center)</option>
       <option value="elk" disabled>elk — needs Node subprocess</option>
-      <option value="diagramedges" disabled>diagramedges — not bundled in the browser</option>
+      <option value="diagramedges" disabled>diagramedges — loading…</option>
     </select>
   </div>
   <div class="ctl">
@@ -79,6 +79,6 @@
 <py-config>
   packages = ["micropip"]
 </py-config>
-<script type="py" src="playground.py?20261210c"></script>
+<script type="py" src="playground.py?20261210f"></script>
 </body>
 </html>
