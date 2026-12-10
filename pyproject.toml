@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "diagramboxes"
-version = "0.18.7"
+version = "0.18.8"
 description = "UML/SysML block diagrams in your terminal (and SVG)"
 authors = []
 license = "MPL-2.0"

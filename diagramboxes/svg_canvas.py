@@ -186,7 +186,9 @@ def _svg_arrow_extras(c, x, y, angle, style):
         c.add_circle(round(cx + ox), round(cy + oy), r=1.5, fill=c.STROKE)
         c.add_circle(round(cx - ox), round(cy - oy), r=1.5, fill=c.STROKE)
     elif style == REDEFINITION:
-        dist = size + 2
+        # bar tangent to the triangle base (dist = size), like the spec
+        # figs — floating it above the base reads as a detached »---|<«
+        dist = size
         bx = x - cos(angle) * dist
         by = y - sin(angle) * dist
         hp = angle + pi / 2
@@ -1093,7 +1095,8 @@ def svg_draw_node(c, n):
     for i, (kind, txt) in enumerate(sections):
         y = n.y + 4 + i * 5
         if kind == 'sep':
-            c.add_line(n.x + 2, y, n.x + n.w - 2, y)
+            # separators span wall to wall (x → x+w), like the tikz target
+            c.add_line(n.x, y, n.x + n.w, y)
         elif kind == 'kw':
             # stereotype rows: italic «keyword» like the tikz \sysmlkw
             c.add_text(box_cx, y + 4, txt, anchor='middle', font_style='italic')
@@ -1210,7 +1213,7 @@ def svg_draw_view(c, v):
 
     if v.attributes:
         sep_y = y1 + tab_h + 2
-        c.add_line(x1 + 2, sep_y, x2 - 2, sep_y)
+        c.add_line(x1, sep_y, x2, sep_y)
         for i, attr in enumerate(v.attributes):
             y = sep_y + 2 + i * 5
             c.add_text((x1 + x2) // 2, y + 4, attr, anchor='middle')

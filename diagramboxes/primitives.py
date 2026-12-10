@@ -79,11 +79,23 @@ def _arrow_backoff(style):
         # so the limb — not the centre — touches the border.  The edge line
         # therefore should reach the boundary: no backoff is needed.
         return 0
+    if style == OPEN:
+        # The open chevron is transparent to the edge axis: tikz draws the
+        # shaft clear to the tip with the head open over it (»---->« with no
+        # gap).  Backoff 0 keeps the two consistent in SVG and braille.
+        return 0
     if style == DIAMOND:
         # squat tikz Diamond: full length ≈ 2 × 0.43 × ARROW_SIZE
         return round(ARROW_SIZE * 0.86)
     if style == PORTION:
         return round(ARROW_SIZE * 0.6)
+    if style == DEFINITION:
+        # filled dots sit ON the shaft (spec figs): run the line through
+        # the dot centres at size+3 so the dots cover it, no gap.
+        return ARROW_SIZE + 3
+    if style == REFERENCE_SUBSETTING:
+        # dots at size+3 and size+8: shaft passes through both
+        return ARROW_SIZE + 8
     return ARROW_SIZE
 
 
@@ -212,7 +224,8 @@ def _draw_definition(c, x, y, angle, size):
 
 def _draw_redefinition(c, x, y, angle, size):
     _draw_triangle(c, x, y, angle, size)
-    dist = size + 2
+    # bar tangent to the base, matching the SVG marker (dist = size)
+    dist = size
     bx = x - cos(angle) * dist
     by = y - sin(angle) * dist
     hp = angle + pi / 2
@@ -1405,7 +1418,8 @@ def draw_class_box(c, x1, y1, x2, y2, name, stereotypes=None, attributes=None, r
             stereotypes, name, attributes, compartments)):
         y = y1 + 4 + i * 5
         if kind == 'sep':
-            for rx, ry in line(x1 + 2, y, x2 - 2, y): c.set(rx, ry)
+            # wall to wall, matching the SVG compartment separators
+            for rx, ry in line(x1, y, x2, y): c.set(rx, ry)
         else:
             x = box_cx - len(txt)
             c.set_text(x, y, txt)
