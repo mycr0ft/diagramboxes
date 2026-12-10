@@ -53,7 +53,7 @@ it out and injects SVG — pure Python via
 (blocks with ports, composite nesting, state machine, activity flow), switch the
 routing engine between `sugiyama`, `orthogonal` and `straight`, drag the gap
 sliders, and re-render on the fly; the equivalent Python source is shown under
-the figure. `elk`/`pyelk` stay terminal-only (Node subprocess).
+the figure. `elk` stays terminal-only (Node subprocess); `pyelk` runs in-process.
 
 Run it locally from the repo root:
 
