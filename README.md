@@ -53,7 +53,7 @@ it out and injects SVG — pure Python via
 (blocks with ports, composite nesting, state machine, activity flow), switch the
 routing engine between `sugiyama`, `orthogonal` and `straight`, drag the gap
 sliders, and re-render on the fly; the equivalent Python source is shown under
-the figure. `elk` stays terminal-only (Node subprocess); `pyelk` runs in-process.
+the figure. `elk` stays terminal-only (Node subprocess); `diagramedges` runs in-process.
 
 Run it locally from the repo root:
 
@@ -613,7 +613,7 @@ re-anchor to the outermost ancestor. Pseudostates nest too:
 diagramboxes provides five routing engines, selectable via the `routing` parameter:
 
 ```python
-d.render(routing='orthogonal')    # or 'straight', 'sugiyama', 'elk', 'pyelk'
+d.render(routing='orthogonal')    # or 'straight', 'sugiyama', 'elk', 'diagramedges'
 d.render_svg(routing='sugiyama')
 ```
 
@@ -708,14 +708,14 @@ Best for: production-quality layouts, large diagrams (30+ nodes),
 when visual polish matters more than startup time (~500 ms subprocess
 spawn overhead).
 
-### `pyelk` (pure-Python ELK port, via `diagramedges`)
+### `diagramedges` (pure-Python ELK port)
 
-**File:** `pyelk_layout.py` (thin wrapper over `elk.py`'s JSON conversion)
+**File:** `diagramedges_layout.py` (thin wrapper over `elk.py`'s JSON conversion)
 
 Bridges to the Eclipse Layout Kernel via
 [diagramedges](https://github.com/mycr0ft/diagramedges), a pure-Python port
-of elkjs (and the successor of depetrol's dormant `pyelk` package).  Where
-the `elk` engine shells out to Node.js, the `pyelk` routing mode runs the
+of elkjs (the successor of depetrol's dormant `pyelk` package).  Where
+the `elk` engine shells out to Node.js, the `diagramedges` routing mode runs the
 layout in-process: **no Node.js, no JVM, no subprocess**, which makes it a
 natural fit for a pythonic project like diagramboxes.  Because
 diagramedges speaks the same ELK JSON format as elkjs, this
@@ -729,8 +729,8 @@ pip install diagramedges   # or: poetry install --extras diagramedges
 
 **Usage:**
 ```python
-d.render(routing='pyelk')          # terminal output (the routing string
-d.render_svg(routing='pyelk')      # keeps the pyelk name it inherited)
+d.render(routing='diagramedges')   # terminal output
+d.render_svg(routing='diagramedges')  # or the deprecated 'pyelk' alias
 ```
 
 Best for: getting ELK-quality layouts without a Node.js runtime, and for
@@ -875,7 +875,7 @@ from diagramboxes import (
     # Core classes
     Diagram, Node, Edge, Port,
     # Routing engines
-    sugiyama_layout, layout_with_elk, layout_with_pyelk,
+    sugiyama_layout, layout_with_elk, layout_with_diagramedges,
     # SVG renderer
     SvgCanvas, svg_draw_edge, svg_draw_node, svg_draw_port,
 )
@@ -964,7 +964,7 @@ from diagramboxes import (
         layout._route_straight()     — center-to-center
         sugiyama.sugiyama_layout()   — 5-stage Sugiyama
         elk.layout_with_elk()        — ELKjs subprocess (Node.js)
-        pyelk_layout.layout_with_pyelk() — pyelk (pure-Python ELK port)
+        diagramedges_layout.layout_with_diagramedges() — diagramedges (pure-Python ELK port)
 ```
 
 ---

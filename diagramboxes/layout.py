@@ -8,7 +8,8 @@ This module provides the core data model (``Node``, ``Edge``, ``Port``,
                    with obstacle avoidance and edge-edge spacing
 - **sugiyama**    — delegates to ``sugiyama.sugiyama_layout()``
 - **elk**         — delegates to ``elk.layout_with_elk()`` (Node.js + elkjs)
-- **pyelk**       — delegates to ``pyelk_layout.layout_with_pyelk()``
+- **diagramedges** — delegates to ``diagramedges_layout.layout_with_diagramedges()``
+- **pyelk**       — deprecated alias of ``diagramedges``
                    (pure-Python, ``pip install diagramedges``)
 
 Port sub-routing (``_port_route``) handles Z-shaped (3-segment) paths between
@@ -21,11 +22,12 @@ See also
 --------
 sugiyama.py      : pure-Python Sugiyama pipeline
 elk.py           : ELKjs subprocess integration (Node.js)
-pyelk_layout.py  : diagramedges integration (pure-Python ELK port)
+diagramedges_layout.py : diagramedges integration (pure-Python ELK port)
 primitives.py    : drawille-based terminal drawing
 svg_canvas.py    : SVG vector drawing
 """
 from math import atan2, cos, sin, pi, radians
+import warnings
 try:  # SVG render path needs no drawille (browser builds exclude it)
     from drawille import Canvas, line
 except ImportError:  # braille render() raises on first use instead
@@ -3813,10 +3815,11 @@ class Diagram:
 
         Parameters
         ----------
-        routing : {'straight', 'orthogonal', 'sugiyama', 'elk', 'pyelk'}
+        routing : {'straight', 'orthogonal', 'sugiyama', 'elk', 'diagramedges'}
             Routing engine to use.  ``'elk'`` requires Node.js + elkjs
-            (``npm install elkjs``); ``'pyelk'`` requires the pure-Python
-            ``diagramedges`` package (``pip install diagramedges``).
+            (``npm install elkjs``); ``'diagramedges'`` requires the
+            pure-Python ``diagramedges`` package (``pip install diagramedges``).
+            ``'pyelk'`` is accepted as a deprecated alias of ``'diagramedges'``.
         layer_gap : int
             Vertical gap between layers (pixels).
         node_gap : int
@@ -3865,12 +3868,16 @@ class Diagram:
             self._update_port_positions()
             return
 
-        if routing == 'pyelk':
-            from diagramboxes.pyelk_layout import layout_with_pyelk
+        if routing in ('diagramedges', 'pyelk'):
+            if routing == 'pyelk':
+                warnings.warn(
+                    "routing='pyelk' is deprecated; use routing='diagramedges'",
+                    DeprecationWarning, stacklevel=2)
+            from diagramboxes.diagramedges_layout import layout_with_diagramedges
             internal = [e for e in self.edges
                         if getattr(e, '_nested_internal', False)]
             self.edges = [e for e in self.edges if e not in internal]
-            layout_with_pyelk(self)
+            layout_with_diagramedges(self)
             self.edges.extend(internal)
             self._place_nested_tree()
             self._refresh_internal_edges()

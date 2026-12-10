@@ -1,4 +1,4 @@
-"""Pure-Python ELK layout via the ``diagramedges`` package.
+"""Diagram layout via the ``diagramedges`` package (pure-Python ELK).
 
 Bridges to the Eclipse Layout Kernel (ELK) layered algorithm without any
 Node.js or JVM subprocess.  ``diagramedges`` is a pure-Python port of elkjs
@@ -17,8 +17,10 @@ Requires
 --------
 pip install diagramedges
 
-Routing-mode note: the routing string stays 'pyelk', the name users already
-type; the package behind it is diagramedges.
+Routing-mode note: the canonical routing string is ``'diagramedges'``.
+``'pyelk'`` is still accepted as a deprecated alias for the mode the package
+inherited (it used to name depetrol's ``pyelk`` package, now superseded by
+``diagramedges``).
 
 See also
 --------
@@ -30,7 +32,7 @@ layout.py     : homegrown orthogonal router (default)
 from diagramboxes.elk import to_elk_json, apply_elk_result
 
 
-def layout_with_pyelk(diagram):
+def layout_with_diagramedges(diagram):
     """Full pipeline: convert Diagram -> ELK JSON -> run the engine -> apply results.
 
     Like :func:`diagramboxes.elk.layout_with_elk` but uses the pure-Python
@@ -46,7 +48,7 @@ def layout_with_pyelk(diagram):
         from diagramedges import ELK
     except ImportError as exc:
         raise ImportError(
-            "diagramedges is required for routing='pyelk'.  Install it with:\n"
+            "diagramedges is required for routing='diagramedges'.  Install it with:\n"
             "    pip install diagramedges\n"
             "    (or: poetry install --extras diagramedges)"
         ) from exc
@@ -55,3 +57,12 @@ def layout_with_pyelk(diagram):
     result = ELK().layout(graph)
     apply_elk_result(diagram, result, id_map=id_map)
     return diagram
+
+
+def layout_with_pyelk(diagram):
+    """Deprecated alias of :func:`layout_with_diagramedges`.
+
+    Kept so that user code importing the old name keeps working; prefer
+    ``layout_with_diagramedges`` (or ``routing='diagramedges'``) in new code.
+    """
+    return layout_with_diagramedges(diagram)

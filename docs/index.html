@@ -38,7 +38,8 @@
     Pure Python via <a href="https://pyscript.net">PyScript</a>/Pyodide — the diagram is built and
     laid out by the real <code>diagramboxes</code> package
     (<a href="https://pypi.org/project/diagramboxes/">PyPI wheel</a>), SVG only.
-    <code>elk</code>/<code>pyelk</code> need a Node subprocess and are terminal-only.
+    <code>elk</code> needs a Node subprocess and is terminal-only; <code>diagramedges</code>
+    runs in-process but isn't bundled in the browser environment.
   </p>
 </header>
 
@@ -54,7 +55,7 @@
       <option value="orthogonal" selected>orthogonal (Manhattan, port-aware)</option>
       <option value="straight">straight (center-to-center)</option>
       <option value="elk" disabled>elk — needs Node subprocess</option>
-      <option value="pyelk" disabled>pyelk — needs Node subprocess</option>
+      <option value="diagramedges" disabled>diagramedges — not bundled in the browser</option>
     </select>
   </div>
   <div class="ctl">

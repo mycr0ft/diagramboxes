@@ -76,4 +76,4 @@ lc_in2 = left_c.add_port('extra', side='right', direction='in')
 d.add_edge(left_a, left_c, source_port=la_out, target_port=lc_in2,
            line_style=DASHED, target_style=OPEN, label='lateral')
 
-print(d.render(routing='pyelk', node_gap=40))
+print(d.render(routing='diagramedges', node_gap=40))
