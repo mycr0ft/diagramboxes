@@ -6,7 +6,7 @@ node bodies through free bands instead of slicing straight through
 them.  These tests pin that behaviour.
 """
 
-from diagramboxes import Diagram, Node
+from diagramboxes import Diagram, Node, PORT_W
 
 
 def _foreign_hits(d, e, pad=1):
@@ -111,8 +111,8 @@ def test_single_port_edge_anchored_in_sugiyama():
     dst.x, dst.y = 8, 120
     d.layout(routing='sugiyama', layer_gap=60, node_gap=14, margin=8)
     e = d.edges[0]
-    # first waypoint is the source port's outer face
-    assert e.waypoints[0] == (src.x + src.w + 8, src.ports[0].cy)
+    # first waypoint is the source port's outer face (PORT_W out)
+    assert e.waypoints[0] == (src.x + src.w + PORT_W, src.ports[0].cy)
 
 
 def test_both_engines_no_port_box_collisions():

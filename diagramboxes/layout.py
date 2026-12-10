@@ -47,7 +47,7 @@ from diagramboxes.primitives import draw_polyline, draw_relation, draw_class_box
     draw_comment_box, draw_view_box, draw_start_node, draw_done_node, draw_terminate_node, \
     draw_fork_join_node, draw_decision_node, draw_interface, \
     draw_history_node, draw_entry_exit_point, draw_diagram_frame, \
-    SOLID, DASHED, OPEN, NONE, FILLED, DIAMOND, TRIANGLE, CIRCLE, UNOWNED, CIRCLED_PLUS, PORT_W, PORT_H, \
+    SOLID, DASHED, DOTTED, STEALTH, OPEN, NONE, FILLED, DIAMOND, TRIANGLE, CIRCLE, UNOWNED, CIRCLED_PLUS, PORT_W, PORT_H, \
     INT_STICK, INT_BALL_R, INT_STACK, _OUTWARD, _is_folder, \
     draw_seq_head, draw_seq_exec, draw_seq_message, draw_destruction_x, \
     draw_seq_fragment, \
@@ -449,7 +449,9 @@ class Node:
         tw = []
         if self.stereotypes:
             tw.extend(len(f'\u00ab{s}\u00bb') for s in self.stereotypes)
-        tw.append(len(self.name))
+        # the block name renders \large next to footnotesize body text in
+        # the tikz target — width it 1.35x so the box seats the bigger text
+        tw.append(int(round(len(self.name) * 1.35)))
         if self.attributes:
             tw.extend(len(a) for a in self.attributes)
         for title, lines in self.compartments:
@@ -1139,7 +1141,8 @@ class View:
         tw = []
         if self.stereotypes:
             tw.extend(len(f'\u00ab{s}\u00bb') for s in self.stereotypes)
-        tw.append(len(self.name))
+        # \large name text beside footnotesize body — same 1.35x widen
+        tw.append(int(round(len(self.name) * 1.35)))
         if self.attributes:
             tw.extend(len(a) for a in self.attributes)
         max_tw = max(tw) if tw else 0
@@ -1592,11 +1595,14 @@ class Diagram:
             comps.append(('text', [text]))
         return self.add_node(name, st, compartments=comps)
 
-    def _req_edge(self, client, supplier, keyword):
+    def _req_edge(self, client, supplier, keyword, line_style=DASHED,
+                  target_style=OPEN):
         """Dependency notation (dashed line, open arrowhead) with the
-        relationship keyword as the stereotype label (§11.5)."""
-        return self.add_edge(client, supplier, line_style=DASHED,
-                             target_style=OPEN, label='«%s»' % keyword)
+        relationship keyword as the stereotype label (§11.5).  ``satisfy``
+        overrides both: sysml2tikz.sty draws it as a dotted line with a
+        solid STEALTH tip (:65)."""
+        return self.add_edge(client, supplier, line_style=line_style,
+                             target_style=target_style, label='«%s»' % keyword)
 
     def req_trace(self, client, supplier):
         """«trace»: modification to the supplier may require modifying
@@ -1615,8 +1621,11 @@ class Diagram:
 
     def req_satisfy(self, client, supplier):
         """«satisfy»: an instance of the client block will fulfill the
-        supplier requirement — an assertion, not proof (§11.5)."""
-        return self._req_edge(client, supplier, 'satisfy')
+        supplier requirement — an assertion, not proof (§11.5).  Match
+        sysml2tikz.sty: dotted line + solid STEALTH tip (:65), which also
+        separates the assertion from the plain dependency family."""
+        return self._req_edge(client, supplier, 'satisfy',
+                              line_style=DOTTED, target_style=STEALTH)
 
     def req_verify(self, client, supplier):
         """«verify»: executing the client test case proves the supplier

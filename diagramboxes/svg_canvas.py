@@ -44,7 +44,7 @@ from xml.sax.saxutils import escape
 # ≈ 0.6× font-size, matching the 2px/char layout assumption)
 FONT_FAMILY = 'Helvetica, DejaVu Sans, sans-serif'
 
-from diagramboxes.primitives import SOLID, DASHED, NONE, OPEN, TRIANGLE, DIAMOND, FILLED, \
+from diagramboxes.primitives import SOLID, DASHED, DOTTED, STEALTH, NONE, OPEN, TRIANGLE, DIAMOND, FILLED, \
     DEFINITION, REDEFINITION, REFERENCE_SUBSETTING, PORTION, CIRCLE, UNOWNED, ARROW_SIZE, COMMENT_FOLD, \
     ROUNDED_RADIUS, _port_arrow, _arrow_backoff, _node_outward_angle, _class_box_sections, \
     edge_end_label_positions, route_point_at, clear_label_pos, \
@@ -56,6 +56,20 @@ def _arrow_polygon(x, y, angle, style) -> tuple:
     if style == NONE or style is None or style in (PORTION, CIRCLE, UNOWNED, CIRCLED_PLUS):
         return None, style if style in (PORTION, CIRCLE, UNOWNED, CIRCLED_PLUS) else None
     size = ARROW_SIZE
+    if style == STEALTH:
+        # TikZ »Stealth« dart (sysml2tikz.sty:60/:63/:65): a filled dart,
+        # shorter and slimmer than the TRIANGLE, back edge squared.
+        s = size * 0.325            # full dart length ≈ 0.65 × ARROW_SIZE
+        hp = angle + pi / 2
+        hw = s * 0.7                # slender base
+        b = x - cos(angle) * s * 2
+        by = y - sin(angle) * s * 2
+        pts = [
+            (x, y),
+            (b + cos(hp) * hw, by + sin(hp) * hw),
+            (b - cos(hp) * hw, by - sin(hp) * hw),
+        ]
+        return pts, 'black'
     if style == OPEN:
         lines = []
         for sign in (-1, 1):
@@ -87,9 +101,11 @@ def _arrow_polygon(x, y, angle, style) -> tuple:
         ]
         return pts, style
     elif style == DIAMOND or style == FILLED:
-        s = size * 0.7
+        # squat tikz Diamond: full length ≈ 6 units (≈ 3.2 mm rendered),
+        # base wider than tall — sysml2tikz.sty composition/aggregation.
+        s = size * 0.43
         hp = angle + pi / 2
-        hw = s * 0.5
+        hw = s * 0.75
         pts = [
             (x, y),                                           # tip
             (x - cos(angle) * s + cos(hp) * hw,
@@ -193,12 +209,12 @@ class SvgCanvas:
 
     # Colors
     STROKE = '#1a1a1a'
-    FILL = '#f0f0f0'
+    FILL = '#ffffff'  # body fill like the tikz target (transparent/white)
 
     def __init__(self, scale=1.5):
         self.scale = scale
         self.elements = []
-        self.stroke_width = 1.5
+        self.stroke_width = 0.8   # TikZ »thick« = 0.8 pt
 
     def s(self, *args):
         """Scale one or more values by the canvas scale factor."""
@@ -206,7 +222,7 @@ class SvgCanvas:
             return args[0] * self.scale
         return tuple(a * self.scale for a in args)
 
-    def add_line(self, x1, y1, x2, y2, stroke=None, width=None, dashed=False):
+    def add_line(self, x1, y1, x2, y2, stroke=None, width=None, dashed=False, dotted=False):
         stroke = stroke or self.STROKE
         width = width or self.stroke_width
         x1, y1, x2, y2 = self.s(x1, y1, x2, y2)
@@ -215,7 +231,9 @@ class SvgCanvas:
             f' stroke="{stroke}" stroke-width="{width}" fill="none"',
         ]
         if dashed:
-            parts.append(f' stroke-dasharray="{width * 6},{width * 4}"')
+            parts.append(f' stroke-dasharray="{width * 2},{width * 1}"')
+        if dotted:
+            parts.append(' stroke-dasharray="0.01,1.2" stroke-linecap="round"')
         parts.append(' />')
         self.elements.append(''.join(parts))
 
@@ -230,7 +248,7 @@ class SvgCanvas:
         if ry is not None:
             extras += f' ry="{self.s(ry):.1f}"'
         if dashed:
-            extras += f' stroke-dasharray="{width * 6},{width * 4}"'
+            extras += f' stroke-dasharray="{width * 2},{width * 1}"'
         self.elements.append(
             f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}"'
             f'{extras} fill="{fill}" stroke="{stroke}" stroke-width="{width}" />'
@@ -288,7 +306,7 @@ class SvgCanvas:
         pts = ' '.join(f'{self.s(x):.1f},{self.s(y):.1f}' for x, y in points)
         extra = ''
         if dashed:
-            extra = f' stroke-dasharray="{width * 6},{width * 4}"'
+            extra = f' stroke-dasharray="{width * 2},{width * 1}"'
         self.elements.append(
             f'<polygon points="{pts}" fill="{fill}"'
             f' stroke="{stroke}" stroke-width="{width}"{extra} />'
@@ -312,14 +330,16 @@ class SvgCanvas:
             % (self.s(cx), self.s(cy), self.s(rx), self.s(ry),
                fill, stroke, self.stroke_width))
 
-    def add_polyline(self, points, stroke=None, width=None, dashed=False):
+    def add_polyline(self, points, stroke=None, width=None, dashed=False, dotted=False):
         stroke = stroke or self.STROKE
         width = width or self.stroke_width
         pts = ' '.join(f'{self.s(x):.1f},{self.s(y):.1f}' for x, y in points)
         parts = [f'<polyline points="{pts}"']
         parts.append(f' stroke="{stroke}" stroke-width="{width}" fill="none"')
         if dashed:
-            parts.append(f' stroke-dasharray="{width * 6},{width * 4}"')
+            parts.append(f' stroke-dasharray="{width * 2},{width * 1}"')
+        if dotted:
+            parts.append(' stroke-dasharray="0.01,1.2" stroke-linecap="round"')
         parts.append(' />')
         self.elements.append(''.join(parts))
 
@@ -540,6 +560,7 @@ def svg_draw_edge(c, e, keep_away=None, used_labels=None, forbidden=None):
     if len(e.waypoints) >= 2:
         pts = list(e.waypoints)
         dashed = e.line_style == DASHED
+        dotted = e.line_style == DOTTED
 
         # Build polyline points, shortened at arrowhead ends
         draw_pts = list(pts)
@@ -562,7 +583,7 @@ def svg_draw_edge(c, e, keep_away=None, used_labels=None, forbidden=None):
                 else:
                     draw_pts[0] = (x1 + bo if x2 > x1 else x1 - bo, y1)
 
-        c.add_polyline(draw_pts, dashed=dashed)
+        c.add_polyline(draw_pts, dashed=dashed, dotted=dotted)
 
         # Arrowheads at the ends
         if e.target_style and e.target_style != NONE and len(pts) >= 2:
@@ -787,10 +808,11 @@ def svg_draw_edge(c, e, keep_away=None, used_labels=None, forbidden=None):
                 lty = yt - (yt - ty) / 14.0 * bo
 
         dashed = e.line_style == DASHED
-        c.add_line(lsx, lsy, xs, ys, dashed=dashed)
+        dotted = e.line_style == DOTTED
+        c.add_line(lsx, lsy, xs, ys, dashed=dashed, dotted=dotted)
         if (xs, ys) != (xt, yt):
-            c.add_line(xs, ys, xt, yt, dashed=dashed)
-        c.add_line(xt, yt, ltx, lty, dashed=dashed)
+            c.add_line(xs, ys, xt, yt, dashed=dashed, dotted=dotted)
+        c.add_line(xt, yt, ltx, lty, dashed=dashed, dotted=dotted)
 
         angle = atan2(ty - yt, tx - xt)
         target_angle = angle
@@ -1072,6 +1094,12 @@ def svg_draw_node(c, n):
         y = n.y + 4 + i * 5
         if kind == 'sep':
             c.add_line(n.x + 2, y, n.x + n.w - 2, y)
+        elif kind == 'kw':
+            # stereotype rows: italic «keyword» like the tikz \sysmlkw
+            c.add_text(box_cx, y + 4, txt, anchor='middle', font_style='italic')
+        elif kind == 'name':
+            # block name: the \large of the tikz sysml2tikz.sty target
+            c.add_text(box_cx, y + 4, txt, anchor='middle', size=c.s(4.5))
         elif kind == 'title':
             # compartment titles are italic titles (§3.4, Figure 3.1)
             c.add_text(box_cx, y + 4, txt, anchor='middle', font_style='italic')

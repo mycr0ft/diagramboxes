@@ -1,6 +1,6 @@
 from diagramboxes.primitives import (
     NONE, OPEN, TRIANGLE, DIAMOND, FILLED, DEFINITION, REDEFINITION, REFERENCE_SUBSETTING, PORTION, CIRCLE, UNOWNED, CIRCLED_PLUS,
-    SOLID, DASHED, ARROW_SIZE, COMMENT_FOLD, ROUNDED_RADIUS,
+    SOLID, DASHED, DOTTED, STEALTH, ARROW_SIZE, COMMENT_FOLD, ROUNDED_RADIUS,
     INT_STICK, INT_BALL_R, INT_STACK,
     draw_line, draw_arrowhead, draw_relation, draw_polyline, draw_class_box,
     draw_port_box, draw_comment_box, draw_view_box, draw_interface,

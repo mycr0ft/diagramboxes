@@ -8,7 +8,9 @@ rows/columns via ``x // 2, y // 4``.
 
 Arrowhead styles:  OPEN (>), TRIANGLE (triangle), DIAMOND (diamond),
 FILLED (filled diamond), DEFINITION (triangle + two trailing dots),
-REDEFINITION (triangle + trailing bar).  Line styles: SOLID, DASHED.
+REDEFINITION (triangle + trailing bar).  Line styles: SOLID,
+DASHED, DOTTED; the STEALTH dart is the braille twin of the TikZ
+``Stealth`` head sysml2tikz.sty uses for item-flow and satisfy.
 
 Label collision avoidance in ``draw_polyline`` uses a spiral offset
 search against a ``used_labels`` shared set.
@@ -53,6 +55,8 @@ UNOWNED = 'unowned'
 CIRCLED_PLUS = 'circled_plus'
 SOLID = 'solid'
 DASHED = 'dashed'
+DOTTED = 'dotted'    # sysml2tikz.sty's «satisfy» — densely dotted line
+STEALTH = 'stealth'  # TikZ »Stealth« dart (sysml2tikz.sty item-flow/satisfy)
 
 # Package-symbol kinds (SysML v1 §10): folder symbol with the tab
 FOLDER_KINDS = ('package', 'model', 'modelLibrary', 'profile', 'view')
@@ -66,7 +70,9 @@ ARROW_SIZE = 7
 
 def _arrow_backoff(style):
     """Pixels to shorten the edge line so it stops at the arrowhead base."""
-    if style is None or style == NONE or style == FILLED:
+    if style in (None, NONE, FILLED, STEALTH):
+        # FILLED/STEALTH: the filled shape's BACK edge lands on the
+        # boundary, so the line runs under it to the tip (no shortening).
         return 0
     if style == CIRCLE or style == UNOWNED or style == CIRCLED_PLUS:
         # The circle sits tangent to the node boundary (see _draw_circle),
@@ -74,7 +80,8 @@ def _arrow_backoff(style):
         # therefore should reach the boundary: no backoff is needed.
         return 0
     if style == DIAMOND:
-        return round(ARROW_SIZE * 0.7 * 2)
+        # squat tikz Diamond: full length ≈ 2 × 0.43 × ARROW_SIZE
+        return round(ARROW_SIZE * 0.86)
     if style == PORTION:
         return round(ARROW_SIZE * 0.6)
     return ARROW_SIZE
@@ -129,13 +136,15 @@ def _draw_triangle(c, x, y, angle, size):
     for px, py in line(bx + cos(hp) * hw, by + sin(hp) * hw, bx - cos(hp) * hw, by - sin(hp) * hw): c.set(px, py)
 
 
-def _fill_triangle(c, x, y, angle, size):
+def _fill_triangle(c, x, y, angle, size, hw_factor=0.4, back_ratio=1.0):
     """Fill a triangle's interior (barycentric inside-test over its
-    bounding box) — the braille rendering of a FILLED-IN arrowhead."""
+    bounding box) — the braille rendering of a FILLED-IN arrowhead.
+    ``hw_factor``/``back_ratio`` let the STEALTH dart reuse the filler
+    with a slimmer base and a shorter back."""
     hp = angle + pi / 2
-    hw = size * 0.4
-    bx = x - cos(angle) * size
-    by = y - sin(angle) * size
+    hw = size * hw_factor
+    bx = x - cos(angle) * size * back_ratio
+    by = y - sin(angle) * size * back_ratio
     v1 = (x, y)
     v2 = (bx + cos(hp) * hw, by + sin(hp) * hw)
     v3 = (bx - cos(hp) * hw, by - sin(hp) * hw)
@@ -296,6 +305,8 @@ _ARROW_DRAWERS = {
     TRIANGLE: _draw_triangle,
     DIAMOND: lambda c, x, y, a, s: _draw_diamond(c, x, y, a, s, False),
     FILLED: lambda c, x, y, a, s: _draw_diamond(c, x, y, a, s, True),
+    STEALTH: lambda c, x, y, a, s: _fill_triangle(
+        c, x, y, a, s, hw_factor=0.3, back_ratio=0.95),
     DEFINITION: _draw_definition,
     REDEFINITION: _draw_redefinition,
     REFERENCE_SUBSETTING: _draw_reference_subsetting,
@@ -317,13 +328,19 @@ def draw_line(c, x1, y1, x2, y2, style=SOLID):
         Target canvas.
     x1, y1, x2, y2 : int
         Endpoint coordinates (pixel units).
-    style : {'solid', 'dashed'}
+    style : {'solid', 'dashed', 'dotted'}
         ``SOLID`` draws every pixel.  ``DASHED`` draws 5 of every 8 pixels.
+        ``DOTTED`` draws 2 of every 4 pixels.
     """
     if style == DASHED:
         pts = list(line(x1, y1, x2, y2))
         for i, (px, py) in enumerate(pts):
             if i % 8 < 5:
+                c.set(px, py)
+    elif style == DOTTED:
+        pts = list(line(x1, y1, x2, y2))
+        for i, (px, py) in enumerate(pts):
+            if i % 4 < 2:
                 c.set(px, py)
     else:
         for px, py in line(x1, y1, x2, y2):
@@ -342,7 +359,7 @@ def draw_arrowhead(c, x, y, angle, style):
         Direction angle in radians.
     style : str or None
         Arrowhead style: ``OPEN``, ``TRIANGLE``, ``DIAMOND``, ``FILLED``,
-        ``NONE``, or ``None`` (no arrowhead drawn).
+        ``STEALTH``, ``NONE``, or ``None`` (no arrowhead drawn).
     """
     if style and style in _ARROW_DRAWERS:
         _ARROW_DRAWERS[style](c, x, y, angle, ARROW_SIZE)
@@ -685,8 +702,8 @@ def clear_label_pos(pos, w_units, keep_away=None, used_labels=None,
 
 # ── ports / port box ──
 
-PORT_W = 8
-PORT_H = 12
+PORT_W = 5
+PORT_H = 5
 
 def _port_arrow(side, direction):
     """Return the Unicode arrow character for a port, or ``None`` for no arrow.
@@ -834,7 +851,7 @@ def draw_view_box(c, x1, y1, x2, y2, name, stereotypes=None, attributes=None, da
 
 # ── arc helper for rounded corners ──
 
-ROUNDED_RADIUS = 5
+ROUNDED_RADIUS = 3
 
 def _draw_arc(c, cx, cy, r, a1, a2, dashed=False):
     """Draw a circular arc about (cx, cy) from angle a1 to a2."""
@@ -1159,9 +1176,13 @@ def _class_box_sections(stereotypes, name, attributes, compartments):
     (SysML v1 block-notation, Delligatti §3.4).
     """
     sections = []
+    # 'kw' rows get the italic «keyword» the tikz \sysmlkw gives the
+    # stereotype row; the block name is its own kind so the SVG renderer
+    # can set the larger \large text on it (Delligatti-style headers keep
+    # the braille else-branch, which prints both as plain text).
     for s in stereotypes or []:
-        sections.append(('text', '\u00ab%s\u00bb' % s))
-    sections.append(('text', name))
+        sections.append(('kw', '«%s»' % s))
+    sections.append(('name', name))
     if attributes:
         sections.append(('sep', ''))
         for a in attributes:
