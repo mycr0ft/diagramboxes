@@ -504,8 +504,8 @@ def apply_elk_result(diagram, result, id_map=None):
             e.waypoints = cleaned
 
     # Post-process: offset overlapping arrowheads at shared source/target nodes.
-    # Some layout engines (notably pyelk) may route multiple edges from the same
-    # node to the same start point, causing arrowheads to overlap.
+    # Some layout engines (notably diagramedges) may route multiple edges from
+    # the same node to the same start point, causing arrowheads to overlap.
     source_starts = {}
     target_ends = {}
     for e in diagram.edges:

@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "diagramboxes"
-version = "0.18.8"
+version = "0.18.9"
 description = "UML/SysML block diagrams in your terminal (and SVG)"
 authors = []
 license = "MPL-2.0"
@@ -12,13 +12,13 @@ classifiers = [
 [tool.poetry.dependencies]
 python = "^3.10"
 drawille = "*"
-pyelk = { version = "*", optional = true }
+diagramedges = { version = ">=0.1.0", optional = true }
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.0"
 
 [tool.poetry.extras]
-pyelk = ["pyelk"]
+diagramedges = ["diagramedges"]
 
 [build-system]
 requires = ["poetry-core>=1.0.0"]

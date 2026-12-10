@@ -9,7 +9,7 @@ This module provides the core data model (``Node``, ``Edge``, ``Port``,
 - **sugiyama**    — delegates to ``sugiyama.sugiyama_layout()``
 - **elk**         — delegates to ``elk.layout_with_elk()`` (Node.js + elkjs)
 - **pyelk**       — delegates to ``pyelk_layout.layout_with_pyelk()``
-                   (pure-Python, ``pip install pyelk``)
+                   (pure-Python, ``pip install diagramedges``)
 
 Port sub-routing (``_port_route``) handles Z-shaped (3-segment) paths between
 explicit ``source_port``/``target_port`` on edges.
@@ -21,7 +21,7 @@ See also
 --------
 sugiyama.py      : pure-Python Sugiyama pipeline
 elk.py           : ELKjs subprocess integration (Node.js)
-pyelk_layout.py  : pyelk integration (pure-Python ELK port)
+pyelk_layout.py  : diagramedges integration (pure-Python ELK port)
 primitives.py    : drawille-based terminal drawing
 svg_canvas.py    : SVG vector drawing
 """
@@ -3816,7 +3816,7 @@ class Diagram:
         routing : {'straight', 'orthogonal', 'sugiyama', 'elk', 'pyelk'}
             Routing engine to use.  ``'elk'`` requires Node.js + elkjs
             (``npm install elkjs``); ``'pyelk'`` requires the pure-Python
-            ``pyelk`` package (``pip install pyelk``).
+            ``diagramedges`` package (``pip install diagramedges``).
         layer_gap : int
             Vertical gap between layers (pixels).
         node_gap : int

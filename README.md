@@ -708,35 +708,37 @@ Best for: production-quality layouts, large diagrams (30+ nodes),
 when visual polish matters more than startup time (~500 ms subprocess
 spawn overhead).
 
-### `pyelk` (pure-Python ELK port)
+### `pyelk` (pure-Python ELK port, via `diagramedges`)
 
 **File:** `pyelk_layout.py` (thin wrapper over `elk.py`'s JSON conversion)
 
-Bridges to the Eclipse Layout Kernel via [pyelk](https://github.com/depetrol/pyelk),
-a young but interesting pure-Python port of elkjs.  Where the `elk` engine
-shells out to Node.js, `pyelk` runs the layout in-process — **no Node.js,
-no JVM, no subprocess** — which makes it a natural fit for a pythonic project
-like diagramboxes.  Because pyelk speaks the same ELK JSON format as elkjs, this
+Bridges to the Eclipse Layout Kernel via
+[diagramedges](https://github.com/mycr0ft/diagramedges), a pure-Python port
+of elkjs (and the successor of depetrol's dormant `pyelk` package).  Where
+the `elk` engine shells out to Node.js, the `pyelk` routing mode runs the
+layout in-process: **no Node.js, no JVM, no subprocess**, which makes it a
+natural fit for a pythonic project like diagramboxes.  Because
+diagramedges speaks the same ELK JSON format as elkjs, this
 engine reuses the exact same `to_elk_json()` / `apply_elk_result()` pipeline
 as `elk`; only the layout backend is swapped.
 
 **Requirements:**
 ```bash
-pip install pyelk        # or: poetry install --extras pyelk
+pip install diagramedges   # or: poetry install --extras diagramedges
 ```
 
 **Usage:**
 ```python
-d.render(routing='pyelk')          # terminal output
-d.render_svg(routing='pyelk')      # SVG output
+d.render(routing='pyelk')          # terminal output (the routing string
+d.render_svg(routing='pyelk')      # keeps the pyelk name it inherited)
 ```
 
 Best for: getting ELK-quality layouts without a Node.js runtime, and for
 pure-Python environments where spawning a subprocess is undesirable.
 
-> **Maturity note:** pyelk is a young project (released Feb 2026, ~5 commits,
-> alpha) — an ambitious pure-Python reimplementation of elkjs rather than a
-> battle-tested port.  It's worth trying for the zero-runtime ergonomics, but
+> **Maturity note:** the engine's lineage is long (the ELK Java project, then
+> elkjs, then pyelk, now diagramedges), but the 0.x Python package itself is
+> young.  It's worth trying for the zero-runtime ergonomics, but
 > verify its output against `elk` (elkjs) on non-trivial graphs, and fall back
 > to `elk` or `sugiyama` if you hit layout-quality or option-coverage gaps.
 
