@@ -106,3 +106,27 @@ def test_bundle_mode_is_recorded_per_diagram():
     d2.layout(routing='orthogonal', bundle=False)
     plain_width = max(n.x + n.w for n in leaves2) - min(n.x for n in leaves2)
     assert bundled_width < plain_width, (bundled_width, plain_width)
+
+
+def test_a_final_state_endpoint_does_not_crash_the_candidate_pass():
+    """A state machine's ``done`` bullseye is an activity primitive, not a Node.
+
+    It carries no ``bundle_block`` attribute; the candidate pass must treat it
+    as a plain (non-bundle) endpoint instead of raising AttributeError —
+    exposed by sysmlpy state-machine views that fan several ``then done``
+    transitions into one shared bullseye (2026-12-11).
+    """
+    from diagramboxes.layout import FinalState, Edge
+
+    d = Diagram()
+    hub = _size(d.add_node('Machine', stereotypes=['state def']), 120, 60)
+    leaves = [_size(d.add_node('S%d' % i), 80, 40) for i in range(5)]
+    final = FinalState('final')
+    d.activities.append(final)
+    for leaf in leaves:
+        e = Edge(leaf, final)
+        d.edges.append(e)
+    groups = d._bundle_candidates()   # must not raise
+    # The pass may still collapse the leaves against the bullseye (it is a
+    # legal foreign endpoint); the pinned defect is only the AttributeError.
+    assert groups and [m for m, _e in groups[0][2]] == leaves

@@ -115,3 +115,47 @@ class TestNestedPortRoutingDiagramedges:
         for (x, y) in wp:
             assert station.x - pad <= x <= station.x + station.w + pad, (x, y)
             assert station.y - pad <= y <= station.y + station.h + pad, (x, y)
+
+
+def _on_box(pt, node, tol=3):
+    x, y = pt
+    return (node.x - tol <= x <= node.x + node.w + tol
+            and node.y - tol <= y <= node.y + node.h + tol)
+
+
+class TestPortlessCrossComposite:
+    """A bare ``ref`` usage inside a composite linked to a top-level ref.
+
+    Repro of the Powertrain defect (2026-12-11): ``levelSignal`` links
+    ``vehicle.fuelLevel`` (nested, portless) to a top-level ref.  Engines
+    that route in a flat frame (diagramedges/elk) placed fuelLevel next
+    to the composite and routed from there; no post-pass rebuilt the
+    route after ``_place_nested_tree`` moved the child, so the line left
+    from where fuelLevel *used* to be — empty canvas.  Pin the fix: the
+    route must be rebuilt in the final frame.
+    """
+
+    @staticmethod
+    def _model(routing):
+        d = Diagram()
+        tm = d.add_node('telematicsUnit', ['ref'])
+        vehicle = d.add_node('vehicle', ['part'])
+        level = d.add_node('fuelLevel', ['ref'], parent=vehicle)
+        e = d.add_edge(level, tm, label='levelSignal')
+        d.reanchor_nested = False
+        d.layout(routing=routing, margin=8)
+        return d, vehicle, level, tm, e
+
+    def test_diagramedges_leaves_the_nested_child(self):
+        d, vehicle, level, tm, e = self._model('diagramedges')
+        wp = e.waypoints
+        assert _no_degenerate(wp), wp
+        assert _on_box(wp[0], level), (wp, (level.x, level.y, level.w, level.h))
+        assert _on_box(wp[-1], tm), (wp, (tm.x, tm.y, tm.w, tm.h))
+
+    def test_orthogonal_stays_pinned(self):
+        d, vehicle, level, tm, e = self._model('orthogonal')
+        wp = e.waypoints
+        assert _no_degenerate(wp), wp
+        assert _on_box(wp[0], level), wp
+        assert _on_box(wp[-1], tm), wp

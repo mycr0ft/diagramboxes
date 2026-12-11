@@ -2783,7 +2783,10 @@ class Diagram:
                 continue                        # port-anchored routes are the engine's
             outgoing = e.source is n
             foreign = e.target if outgoing else e.source
-            if foreign.bundle_block:
+            # activity primitives (DoneNode/FinalState/Terminate*…) are not
+            # Node instances and carry no bundle_block — getattr, not a bare
+            # read, so a state machine's done-bullseye doesn't crash the pass.
+            if getattr(foreign, 'bundle_block', False):
                 continue
             key = (id(foreign), outgoing)
             groups.setdefault(key, (foreign, outgoing, []))[2].append((n, e))
@@ -3227,16 +3230,20 @@ class Diagram:
         return [n for n in _chain(a) if id(n) in ids]
 
     def _reroute_nested_port_edges(self):
-        """Re-anchor ported edges whose endpoints share a composite ancestor.
+        """Re-anchor nested edges the flat-frame engines misplaced.
 
         Engines that route edges in a flat frame (elk / diagramedges lay
         the nested children into their composite only after layout, and
         sugiyama routes before placement) leave such edges in the
         engine's frame; with ``reanchor_nested`` off nothing re-anchors
-        them.  Ports are refreshed by then and ``_route_clear`` exempts
-        the shared composites, so a port-to-port reroute can find a way
-        through the composite interior in the final frame.
+        them.  Ported pairs are refreshed by then and ``_route_clear``
+        exempts the shared composites, so a port-to-port reroute can
+        find a way through the composite interior in the final frame.
+        Portless edges (bare ``ref`` usages) get the same treatment the
+        orthogonal router gives them — a fresh route built in the final
+        frame, where every anchor lands on the placed boxes.
         """
+        layers = layer_of = None
         for e in self.edges:
             if getattr(e, '_nested_internal', False):
                 continue
@@ -3244,13 +3251,19 @@ class Diagram:
                 continue
             if e.source is e.target:
                 continue
-            if not (e.source_port or e.target_port):
-                continue
             if isinstance(e.source, (Comment, View)) or isinstance(e.target, (Comment, View)):
                 continue
-            if self._top_ancestor_of(e.source) is not self._top_ancestor_of(e.target):
+            if getattr(e.source, 'parent', None) is None \
+                    and getattr(e.target, 'parent', None) is None:
                 continue
-            self._port_route(e)
+            if e.source_port or e.target_port:
+                if self._top_ancestor_of(e.source) is not self._top_ancestor_of(e.target):
+                    continue
+                self._port_route(e)
+            else:
+                if layer_of is None:
+                    layers, layer_of = self._assign_layers()
+                self._route_orthogonal(e, layer_of, layers)
 
     def _bypass_candidates(self, sx, sy, ax, ay, e):
         """Y-sequence candidates for a wrap-around bypass leg.
@@ -3654,7 +3667,12 @@ class Diagram:
         ys = [n.y for n in self.nodes] + [n.y + n.h for n in self.nodes]
         if not xs:
             return False
-        for lane in (round(min(xs) - 20), round(max(xs) + 20)):
+        # A labelled edge paints its mid-label 6px to the right of the
+        # left detour lane, and the nodes repaint over the edge — so the
+        # lane must stand off by the label width too, or the label lands
+        # under the boxes and vanishes (VehicleOffSignal, 2026-12-11).
+        lane_gap = max(20, 8 + 2 * len(e.label)) if e.label else 20
+        for lane in (round(min(xs) - lane_gap), round(max(xs) + 20)):
             pts = [(sx, sy), (lane, sy), (lane, ty), (tx, ty)]
             if self._segments_clear(pts, obstacles):
                 e.route(*pts)
@@ -4295,6 +4313,74 @@ class Diagram:
                         e.waypoints = [dock, (sx2, dock[1]),
                                        (sx2, fy), (face[0], fy), face]
 
+    def _shift_into_canvas(self):
+        """Translate every drawable coordinate into non-negative space.
+
+        The braille canvas cannot hold negative pixels, and the orthogonal
+        detour lanes sit ``min(xs) - 20`` px left of the figure — with the
+        default 8 px margin that lane is negative, so a back edge routed
+        round the outside of the figure (a state machine's ``on → off``
+        transition) and its end label silently dropped out of the render.
+        The SVG path is safe (its bounds include the edge waypoints), so
+        only the terminal path needs the shift (2026-12-11).
+        """
+        def _xs():
+            for n in self.nodes:
+                yield n.x
+                for p in n.ports:
+                    yield p.x
+                    for i in p.interfaces:
+                        yield i.face[0]
+            for coll in (self.comments, self.views, self.frame_ports,
+                         self.activities):
+                for el in coll:
+                    yield el.x
+            for e in self.edges:
+                for px, _py in e.waypoints:
+                    yield px
+            for li in self.lifelines:
+                yield li.x
+
+        def _ys():
+            for n in self.nodes:
+                yield n.y
+                for p in n.ports:
+                    yield p.y
+                    for i in p.interfaces:
+                        yield i.face[1]
+            for coll in (self.comments, self.views, self.frame_ports,
+                         self.activities):
+                for el in coll:
+                    yield el.y
+            for e in self.edges:
+                for _px, py in e.waypoints:
+                    yield py
+            for li in self.lifelines:
+                yield li.head_y
+
+        dx = max(0, -min(list(_xs()) or [0]))
+        dy = max(0, -min(list(_ys()) or [0]))
+        if dx == 0 and dy == 0:
+            return
+        for n in self.nodes:
+            n.x += dx
+            n.y += dy
+            for p in n.ports:
+                p.x += dx
+                p.y += dy
+                for i in p.interfaces:
+                    i.face = (i.face[0] + dx, i.face[1] + dy)
+        for coll in (self.comments, self.views, self.frame_ports,
+                     self.activities):
+            for el in coll:
+                el.x += dx
+                el.y += dy
+        for e in self.edges:
+            e.waypoints = [(px + dx, py + dy) for px, py in e.waypoints]
+        for li in self.lifelines:
+            li.x += dx
+            li.head_y += dy
+
     def render(self, c=None, routing='orthogonal', layer_gap=50, node_gap=12,
                margin=8, elk_options=None):
         if c is None:
@@ -4304,6 +4390,7 @@ class Diagram:
         self._update_port_positions()
         self._place_frame_ports()
         self._place_par_params()
+        self._shift_into_canvas()
         used_labels = set()
         all_path_px = set()
         for e in self.edges:
